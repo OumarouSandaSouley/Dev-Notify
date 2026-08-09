@@ -15,3 +15,12 @@ export function bundledIconPath(): string | undefined {
   const path = join(assetsDir(), "icon.png");
   return existsSync(path) ? path : undefined;
 }
+
+/** Windows-only .ico used as the Start Menu shortcut icon. */
+export function bundledIcoPath(): string {
+  return join(assetsDir(), "icon.ico");
+}
+
+export function shortcutInstallerScript(): string {
+  return join(assetsDir(), "install-shortcut.ps1");
+}

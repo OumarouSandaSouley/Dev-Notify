@@ -6,6 +6,7 @@ import { loadConfigFile, resolveOptions } from "./config.js";
 import { notifyFinished } from "./notify.js";
 import { runCommand } from "./run.js";
 import type { CliFlags } from "./types.js";
+import { installShortcut } from "./windows-shortcut.js";
 
 function packageVersion(): string {
   try {
@@ -42,6 +43,23 @@ function splitOnDoubleDash(argv: string[]): {
   };
 }
 
+async function runInstallShortcut(): Promise<void> {
+  if (process.platform !== "win32") {
+    console.log(
+      "devnotify: --install-shortcut only applies to Windows; nothing to do.",
+    );
+    return;
+  }
+  try {
+    const path = await installShortcut();
+    console.log(`devnotify: Start Menu shortcut registered at ${path}`);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`devnotify: could not register the shortcut: ${message}`);
+    process.exit(1);
+  }
+}
+
 async function main(): Promise<void> {
   const rawArgv = process.argv.slice(2);
   const { flagArgv, commandFromDd } = splitOnDoubleDash(rawArgv);
@@ -64,6 +82,10 @@ async function main(): Promise<void> {
     )
     .option("-c, --config <path>", "path to a config file")
     .option("--icon <path>", "image shown in the desktop notification")
+    .option(
+      "--install-shortcut",
+      "Windows only: register the Start Menu shortcut so notifications show the devnotify name and logo",
+    )
     .argument("[command...]", "command to run")
     .passThroughOptions()
     .allowUnknownOption(true)
@@ -75,6 +97,7 @@ Examples:
   $ devnotify npm run build
   $ devnotify --min-duration 10 -- npm test -- --watch=false
   $ devnotify --no-sound docker compose up --build
+  $ devnotify --install-shortcut
 `,
     );
 
@@ -91,7 +114,13 @@ Examples:
     minDuration?: number;
     config?: string;
     icon?: string;
+    installShortcut?: boolean;
   }>();
+
+  if (opts.installShortcut) {
+    await runInstallShortcut();
+    return;
+  }
 
   const command =
     commandFromDd !== null ? commandFromDd : program.args;
