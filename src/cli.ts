@@ -81,7 +81,6 @@ async function main(): Promise<void> {
       (v) => Number(v),
     )
     .option("-c, --config <path>", "path to a config file")
-    .option("--icon <path>", "image shown in the desktop notification")
     .option(
       "--install-shortcut",
       "Windows only: register the Start Menu shortcut so notifications show the devnotify name and logo",
@@ -113,7 +112,6 @@ Examples:
     desktop?: boolean;
     minDuration?: number;
     config?: string;
-    icon?: string;
     installShortcut?: boolean;
   }>();
 
@@ -131,7 +129,6 @@ Examples:
 
   const cliFlags: CliFlags = {
     config: opts.config,
-    icon: opts.icon,
   };
   if (Object.prototype.hasOwnProperty.call(opts, "sound")) {
     cliFlags.sound = opts.sound;

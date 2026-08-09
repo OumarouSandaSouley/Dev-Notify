@@ -1,5 +1,6 @@
 import notifier from "node-notifier";
 import type { ResolvedOptions } from "./types.js";
+import { bundledIconPath } from "./assets.js";
 import { playSound } from "./sounds.js";
 import { APP_USER_MODEL_ID, isShortcutInstalled } from "./windows-shortcut.js";
 
@@ -62,7 +63,7 @@ export async function notifyFinished(params: NotifyParams): Promise<void> {
   await sendDesktopNotification({
     title,
     message,
-    icon: options.icon,
+    icon: bundledIconPath(),
     // Native notifier sound only as fallback when WAV playback failed
     sound: options.sound && !usedWav,
     wait: false,

@@ -4,7 +4,6 @@ export type DevNotifyConfig = {
   minDuration?: number;
   successTitle?: string;
   failureTitle?: string;
-  icon?: string;
 };
 
 export type CliFlags = {
@@ -14,7 +13,6 @@ export type CliFlags = {
   config?: string;
   successTitle?: string;
   failureTitle?: string;
-  icon?: string;
 };
 
 export type ResolvedOptions = {
@@ -23,7 +21,6 @@ export type ResolvedOptions = {
   minDuration: number;
   successTitle: string;
   failureTitle: string;
-  icon?: string;
 };
 
 export const DEFAULTS: ResolvedOptions = {

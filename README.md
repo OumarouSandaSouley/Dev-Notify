@@ -33,7 +33,6 @@ devnotify --min-duration 10 -- npm test -- --watch=false
 | `--desktop` / `--no-desktop` | Enable or disable desktop notification |
 | `--min-duration <seconds>` | Only notify if the command ran at least this long (default: `5`) |
 | `-c, --config <path>` | Use a specific config file |
-| `--icon <path>` | Image shown in the desktop notification (defaults to the bundled logo) |
 | `--install-shortcut` | Windows only: register the Start Menu shortcut used for notification branding |
 | `-h, --help` | Show help |
 | `-V, --version` | Show version |
@@ -56,8 +55,7 @@ Example:
   "sound": true,
   "minDuration": 5,
   "successTitle": "Command succeeded",
-  "failureTitle": "Command failed",
-  "icon": "/absolute/path/to/logo.png"
+  "failureTitle": "Command failed"
 }
 ```
 
@@ -74,7 +72,7 @@ Priority: **built-in defaults** &lt; **config file** &lt; **CLI flags**.
 
 Desktop notifications use [node-notifier](https://github.com/mikaelbr/node-notifier) (macOS, Linux, Windows). Bundled WAV sounds are played when possible; if playback fails, the notifier’s native sound is used as a fallback. Behavior can vary slightly per OS — verify on your machine if something seems off.
 
-The bundled logo (`assets/icon.png`) is passed as the notification icon. It renders as the notification image on Windows and Linux. On macOS the small app icon is always the initiator's (Terminal), so the logo is attached as the content image instead.
+The devnotify logo is shown in the notification. It renders as the notification image on Windows and Linux. On macOS the small app icon is always the initiator's (Terminal), so the logo is attached as the content image instead.
 
 ### Windows: notification name and header icon
 
@@ -84,7 +82,7 @@ Windows takes the app name and the small header icon from a registered [AppUserM
 devnotify --install-shortcut
 ```
 
-This creates `devnotify.lnk` in your Start Menu with the `dev.devnotify.cli` app ID and the bundled `assets/icon.ico`. Delete that shortcut to undo it. Until it exists, `devnotify` deliberately omits the app ID, because Windows silently drops notifications that reference an unregistered one.
+This creates `devnotify.lnk` in your Start Menu with the `dev.devnotify.cli` app ID. Delete that shortcut to undo it. Until it exists, `devnotify` deliberately omits the app ID, because Windows silently drops notifications that reference an unregistered one.
 
 ## Local development
 
