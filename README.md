@@ -1,3 +1,5 @@
+<div align="center">
+
 ![devnotify logo](assets/icon.png)
 
 # devnotify
@@ -7,6 +9,8 @@
 [![npm](https://img.shields.io/npm/v/devnotify.svg?style=flat-square)](https://www.npmjs.com/package/devnotify)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 [![node](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg?style=flat-square)](#requirements)
+
+</div>
 
 ---
 
