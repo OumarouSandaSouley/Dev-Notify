@@ -1,0 +1,40 @@
+{
+  "name": "devnotify",
+  "version": "1.0.0",
+  "description": "Get notified when long-running commands finish",
+  "type": "module",
+  "bin": {
+    "devnotify": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "assets"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "prepublishOnly": "npm run build"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "cli",
+    "notify",
+    "notification",
+    "devtools"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "commander": "^15.0.0",
+    "node-notifier": "^10.0.1",
+    "play-sound": "^1.1.6"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "@types/node-notifier": "^8.0.5",
+    "@types/play-sound": "^1.1.2",
+    "tsup": "^8.5.1",
+    "typescript": "^7.0.2"
+  }
+}
