@@ -147,8 +147,8 @@ This creates `devnotify.lnk` in your Start Menu with the `dev.devnotify.cli` app
 ## Local development
 
 ```bash
-git clone <repo-url>
-cd dev-notify
+git clone https://github.com/OumarouSandaSouley/Dev-Notify.git
+cd Dev-Notify
 npm install
 npm run build
 node dist/cli.js --min-duration 0 -- echo hello
@@ -186,7 +186,7 @@ Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) for th
 
 Quick version:
 
-1. Fork the repo and create a feature branch from `master`
+1. Fork the repo and create a feature branch from `main`
 2. Make your change (keep commits focused)
 3. Run `npm run build` and smoke-test locally
 4. Open a pull request describing the *why*

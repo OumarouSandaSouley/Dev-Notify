@@ -24,6 +24,14 @@
     "notification",
     "devtools"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OumarouSandaSouley/Dev-Notify.git"
+  },
+  "homepage": "https://github.com/OumarouSandaSouley/Dev-Notify#readme",
+  "bugs": {
+    "url": "https://github.com/OumarouSandaSouley/Dev-Notify/issues"
+  },
   "license": "MIT",
   "dependencies": {
     "commander": "^15.0.0",

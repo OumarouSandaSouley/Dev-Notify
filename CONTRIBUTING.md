@@ -12,8 +12,8 @@ Thanks for taking the time to contribute. This guide covers the basics to keep c
 ## Development setup
 
 ```bash
-git clone <repo-url>
-cd dev-notify
+git clone https://github.com/OumarouSandaSouley/Dev-Notify.git
+cd Dev-Notify
 npm install
 npm run build
 node dist/cli.js --min-duration 0 -- echo hello
@@ -38,7 +38,7 @@ Useful scripts:
 
 ## Pull requests
 
-1. Fork and create a branch from `master`
+1. Fork and create a branch from `main`
 2. Make your change and keep the diff focused on one concern
 3. Run `npm run build` and smoke-test the CLI locally
 4. Update the README when behavior, flags or config change
