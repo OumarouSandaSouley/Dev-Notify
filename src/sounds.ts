@@ -1,17 +1,7 @@
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { soundPath } from "./assets.js";
 
 const require = createRequire(import.meta.url);
-
-function assetsDir(): string {
-  const here = dirname(fileURLToPath(import.meta.url));
-  return join(here, "..", "assets");
-}
-
-export function soundPath(kind: "success" | "failure"): string {
-  return join(assetsDir(), kind === "success" ? "success.wav" : "failure.wav");
-}
 
 /** Plays a bundled WAV. Returns true if playback was started successfully. */
 export function playSound(kind: "success" | "failure"): Promise<boolean> {

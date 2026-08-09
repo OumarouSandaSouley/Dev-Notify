@@ -63,6 +63,7 @@ async function main(): Promise<void> {
       (v) => Number(v),
     )
     .option("-c, --config <path>", "path to a config file")
+    .option("--icon <path>", "image shown in the desktop notification")
     .argument("[command...]", "command to run")
     .passThroughOptions()
     .allowUnknownOption(true)
@@ -89,6 +90,7 @@ Examples:
     desktop?: boolean;
     minDuration?: number;
     config?: string;
+    icon?: string;
   }>();
 
   const command =
@@ -100,6 +102,7 @@ Examples:
 
   const cliFlags: CliFlags = {
     config: opts.config,
+    icon: opts.icon,
   };
   if (Object.prototype.hasOwnProperty.call(opts, "sound")) {
     cliFlags.sound = opts.sound;

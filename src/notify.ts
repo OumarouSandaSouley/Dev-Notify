@@ -30,6 +30,9 @@ export async function notifyFinished(params: NotifyParams): Promise<void> {
       {
         title,
         message,
+        icon: options.icon,
+        // macOS shows the initiator's icon, so also attach the logo as content image
+        contentImage: options.icon,
         // Native notifier sound only as fallback when WAV playback failed
         sound: options.sound && !usedWav,
         wait: false,

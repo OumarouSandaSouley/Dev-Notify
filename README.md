@@ -33,6 +33,7 @@ devnotify --min-duration 10 -- npm test -- --watch=false
 | `--desktop` / `--no-desktop` | Enable or disable desktop notification |
 | `--min-duration <seconds>` | Only notify if the command ran at least this long (default: `5`) |
 | `-c, --config <path>` | Use a specific config file |
+| `--icon <path>` | Image shown in the desktop notification (defaults to the bundled logo) |
 | `-h, --help` | Show help |
 | `-V, --version` | Show version |
 
@@ -54,7 +55,8 @@ Example:
   "sound": true,
   "minDuration": 5,
   "successTitle": "Command succeeded",
-  "failureTitle": "Command failed"
+  "failureTitle": "Command failed",
+  "icon": "/absolute/path/to/logo.png"
 }
 ```
 
@@ -70,6 +72,8 @@ Priority: **built-in defaults** &lt; **config file** &lt; **CLI flags**.
 ## Platform notes
 
 Desktop notifications use [node-notifier](https://github.com/mikaelbr/node-notifier) (macOS, Linux, Windows). Bundled WAV sounds are played when possible; if playback fails, the notifier’s native sound is used as a fallback. Behavior can vary slightly per OS — verify on your machine if something seems off.
+
+The bundled logo (`assets/icon.png`) is passed as the notification icon. It renders as the notification image on Windows and Linux. On macOS the small app icon is always the initiator's (Terminal), so the logo is attached as the content image instead.
 
 ## Local development
 

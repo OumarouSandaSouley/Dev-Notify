@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { bundledIconPath } from "./assets.js";
 import {
   DEFAULTS,
   type CliFlags,
@@ -76,5 +77,6 @@ export function resolveOptions(
       cliFlags.failureTitle ??
       fileConfig.failureTitle ??
       DEFAULTS.failureTitle,
+    icon: cliFlags.icon ?? fileConfig.icon ?? bundledIconPath(),
   };
 }
