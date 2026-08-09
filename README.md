@@ -6,7 +6,7 @@
 
 **Get notified when long-running commands finish.** Prefix any command with `devnotify` — keep working, get pinged when it's done.
 
-[![npm](https://img.shields.io/npm/v/devnotify.svg?style=flat-square)](https://www.npmjs.com/package/devnotify)
+[![npm](https://img.shields.io/npm/v/@oumarou_sanda_souley/devnotify.svg?style=flat-square)](https://www.npmjs.com/package/@oumarou_sanda_souley/devnotify)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 [![node](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg?style=flat-square)](#requirements)
 
@@ -36,14 +36,16 @@ Builds, tests, installs and Docker builds take time. Instead of staring at the t
 ## Install
 
 ```bash
-npm install -g devnotify
+npm install -g @oumarou_sanda_souley/devnotify
 ```
 
 Or run without installing:
 
 ```bash
-npx devnotify npm run build
+npx @oumarou_sanda_souley/devnotify npm run build
 ```
+
+The CLI command remains `devnotify` after a global install.
 
 ## Quick start
 

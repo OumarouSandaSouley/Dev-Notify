@@ -1,7 +1,8 @@
 {
-  "name": "devnotify",
+  "name": "@oumarou_sanda_souley/devnotify",
   "version": "1.0.0",
   "description": "Get notified when long-running commands finish",
+  "author": "OumarouSandaSouley",
   "type": "module",
   "bin": {
     "devnotify": "dist/cli.js"
