@@ -1,19 +1,12 @@
+![devnotify logo](assets/icon.png)
+
 # devnotify
 
-<p align="center">
-  <img src="assets/icon.png" alt="devnotify logo" width="160" height="160" />
-</p>
+**Get notified when long-running commands finish.** Prefix any command with `devnotify` — keep working, get pinged when it's done.
 
-<p align="center">
-  <strong>Get notified when long-running commands finish.</strong><br />
-  Prefix any command with <code>devnotify</code> — keep working, get pinged when it's done.
-</p>
-
-<p align="center">
-  <a href="https://www.npmjs.com/package/devnotify"><img alt="npm" src="https://img.shields.io/npm/v/devnotify.svg?style=flat-square" /></a>
-  <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" /></a>
-  <a href="#requirements"><img alt="node" src="https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg?style=flat-square" /></a>
-</p>
+[![npm](https://img.shields.io/npm/v/devnotify.svg?style=flat-square)](https://www.npmjs.com/package/devnotify)
+[![license](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
+[![node](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg?style=flat-square)](#requirements)
 
 ---
 
@@ -28,7 +21,7 @@ Builds, tests, installs and Docker builds take time. Instead of staring at the t
 - **Sound notifications** — success / failure sounds, independent from the desktop toast
 - **Success vs failure** — based on the exit code (`0` = success, anything else = failure)
 - **Duration threshold** — skip notifications for commands that finish under a minimum duration (default: 5s)
-- **Config file + CLI flags** — defaults &lt; config file &lt; flags
+- **Config file + CLI flags** — defaults < config file < flags
 - **Exit code passthrough** — scripts and CI keep working as before
 
 ## Requirements
@@ -119,7 +112,7 @@ Example:
 | `successTitle` | `string` | `"Command succeeded"` | Desktop notification title on success |
 | `failureTitle` | `string` | `"Command failed"` | Desktop notification title on failure |
 
-Priority: **built-in defaults** &lt; **config file** &lt; **CLI flags**.
+Priority: **built-in defaults** < **config file** < **CLI flags**.
 
 ## Behavior
 
