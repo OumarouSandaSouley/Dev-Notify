@@ -76,5 +76,7 @@ export function resolveOptions(
       cliFlags.failureTitle ??
       fileConfig.failureTitle ??
       DEFAULTS.failureTitle,
+    remote: cliFlags.remote ?? fileConfig.remote ?? DEFAULTS.remote,
+    apiUrl: cliFlags.apiUrl ?? fileConfig.apiUrl,
   };
 }

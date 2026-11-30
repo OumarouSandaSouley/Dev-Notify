@@ -45,5 +45,8 @@
     "@types/play-sound": "^1.1.2",
     "tsup": "^8.5.1",
     "typescript": "^7.0.2"
+  },
+  "allowScripts": {
+    "esbuild@0.27.7": true
   }
 }

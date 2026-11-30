@@ -27,6 +27,7 @@ Builds, tests, installs and Docker builds take time. Instead of staring at the t
 - **Duration threshold** — skip notifications for commands that finish under a minimum duration (default: 5s)
 - **Config file + CLI flags** — defaults < config file < flags
 - **Exit code passthrough** — scripts and CI keep working as before
+- **Cloud history** — optional `--remote` posts the result to your dashboard (GitHub login, one API key per machine)
 
 ## Requirements
 
@@ -84,9 +85,19 @@ devnotify --no-sound -- docker compose up --build
 | `--desktop` / `--no-desktop` | Enable or disable desktop notification |
 | `--min-duration <seconds>` | Only notify if the command ran at least this long (default: `5`) |
 | `-c, --config <path>` | Use a specific config file |
+| `--remote` / `--no-remote` | Send the finished command to your dashboard. Off unless you set it |
+| `--api-url <url>` | API base URL (default: `https://devnotify.app`, or the URL saved at login) |
 | `--install-shortcut` | Windows only: register the Start Menu shortcut used for notification branding |
 | `-h, --help` | Show help |
 | `-V, --version` | Show version |
+
+Account commands (not wrapped commands — use `devnotify -- login` if you need to run a program named `login`):
+
+| Command | Description |
+|---------|-------------|
+| `devnotify login [--api-url <url>]` | Open the browser, sign in with GitHub, and store a machine API key in `~/.devnotify/credentials.json` |
+| `devnotify logout` | Delete the saved credentials |
+| `devnotify whoami` | Print the GitHub login and key name for the current API key |
 
 CLI flags always override values from the config file.
 
@@ -106,7 +117,9 @@ Example:
   "sound": true,
   "minDuration": 5,
   "successTitle": "Command succeeded",
-  "failureTitle": "Command failed"
+  "failureTitle": "Command failed",
+  "remote": false,
+  "apiUrl": "https://devnotify.app"
 }
 ```
 
@@ -117,6 +130,8 @@ Example:
 | `minDuration` | `number` | `5` | Minimum runtime in seconds before notifying |
 | `successTitle` | `string` | `"Command succeeded"` | Desktop notification title on success |
 | `failureTitle` | `string` | `"Command failed"` | Desktop notification title on failure |
+| `remote` | `boolean` | `false` | POST the result to the dashboard when the command is long enough to notify |
+| `apiUrl` | `string` | `"https://devnotify.app"` | Dashboard API base URL |
 
 Priority: **built-in defaults** < **config file** < **CLI flags**.
 
@@ -128,6 +143,7 @@ Priority: **built-in defaults** < **config file** < **CLI flags**.
 | Exit code | `devnotify` exits with the same code as the wrapped command |
 | Duration | Commands shorter than `minDuration` do not trigger notifications |
 | Success / failure | Exit `0` → success title + sound; anything else → failure title + sound |
+| Remote | With `--remote` (or `remote: true`), the same duration threshold gates a POST to the dashboard. A network failure prints a warning and does not change the exit code |
 | Signals | `SIGINT` / `SIGTERM` are forwarded to the child process |
 
 ## Platform notes
@@ -145,6 +161,68 @@ devnotify --install-shortcut
 ```
 
 This creates `devnotify.lnk` in your Start Menu with the `dev.devnotify.cli` app ID. Delete that shortcut to undo it. Until it exists, `devnotify` omits the app ID — Windows silently drops notifications that reference an unregistered one.
+
+## Cloud
+
+The dashboard is a separate Next.js app, sibling of this repository (`../web`). It stores runs in Postgres (Neon in production) and signs users in with GitHub. This CLI folder stays a standalone package. Remote posting is off until you opt in with `--remote`.
+
+### One-time server setup
+
+1. Create a Postgres database and copy its connection string.
+2. Create a GitHub OAuth App. Authorization callback URL:
+
+```text
+{APP_URL}/api/auth/callback/github
+```
+
+For local development that is `http://localhost:3000/api/auth/callback/github`.
+
+3. In the sibling `web` folder, copy `.env.example` to `.env.local`:
+
+| Variable | Purpose |
+|----------|---------|
+| `DATABASE_URL` | Postgres connection string (Neon, or local Postgres) |
+| `BETTER_AUTH_SECRET` | Random secret, `openssl rand -base64 32` |
+| `BETTER_AUTH_URL` | Public origin, `http://localhost:3000` locally. On Vercel Production set the real domain; leave it unset on Preview |
+| `GITHUB_CLIENT_ID` | GitHub OAuth client id |
+| `GITHUB_CLIENT_SECRET` | GitHub OAuth client secret |
+
+4. Apply the schema and start the app from that folder. On Vercel, the project root is the `web` folder itself.
+
+```bash
+cd ../web
+npm install
+npm run db:push
+npm run dev
+```
+
+### Link a machine
+
+```bash
+devnotify login
+devnotify whoami
+devnotify logout
+```
+
+`login` opens the browser. After GitHub sign-in, confirm **Link this machine**. The CLI stores the API key in `~/.devnotify/credentials.json` (mode `0600` where the OS allows it). The raw key is not shown again.
+
+Create or revoke more keys on the **Keys** page. A revoked key can no longer post events. For CI, skip login and set:
+
+```bash
+export DEVNOTIFY_API_KEY=dn_...
+export DEVNOTIFY_API_URL=https://devnotify.app
+```
+
+Those two variables override the credentials file. URL priority for a request is `--api-url`, then `DEVNOTIFY_API_URL`, then `apiUrl` in the config file, then the URL saved at login, then `https://devnotify.app`.
+
+### Send a result
+
+```bash
+devnotify --remote -- npm test
+devnotify --api-url http://localhost:3000 --remote --min-duration 0 -- echo hello
+```
+
+The dashboard records the command (truncated, with obvious tokens redacted), exit code, duration, hostname, working directory, and the key's name. Commands shorter than `minDuration` are not sent. The account is limited to 120 events per hour per key.
 
 ## Local development
 
@@ -177,7 +255,10 @@ dev-notify/
 │   ├── sounds.ts           # WAV playback
 │   ├── assets.ts           # bundled asset paths
 │   ├── types.ts            # shared types / defaults
-│   └── windows-shortcut.ts # Start Menu AUMID registration
+│   ├── windows-shortcut.ts # Start Menu AUMID registration
+│   ├── credentials.ts      # ~/.devnotify/credentials.json
+│   ├── login.ts            # browser login callback
+│   └── remote.ts           # dashboard HTTP client
 ├── package.json
 └── README.md
 ```

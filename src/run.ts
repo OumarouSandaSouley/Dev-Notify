@@ -5,6 +5,20 @@ export type RunResult = {
   durationMs: number;
 };
 
+function windowsCommandLine(parts: string[]): string {
+  return parts.map(quoteWindowsArg).join(" ");
+}
+
+function quoteWindowsArg(value: string): string {
+  if (value.length === 0) {
+    return '""';
+  }
+  if (!/[\s"&|<>^%]/.test(value)) {
+    return value;
+  }
+  return `"${value.replaceAll('"', '""')}"`;
+}
+
 export async function runCommand(
   command: string[],
 ): Promise<RunResult> {
@@ -17,11 +31,18 @@ export async function runCommand(
   const isWindows = process.platform === "win32";
 
   return new Promise((resolve, reject) => {
-    const child: ChildProcess = spawn(cmd, args, {
-      stdio: "inherit",
-      shell: isWindows,
-      env: process.env,
-    });
+    // On Windows the command must be one string. Passing an args array with
+    // shell:true triggers Node's DEP0190 warning.
+    const child: ChildProcess = isWindows
+      ? spawn(windowsCommandLine(command), {
+          stdio: "inherit",
+          shell: true,
+          env: process.env,
+        })
+      : spawn(cmd, args, {
+          stdio: "inherit",
+          env: process.env,
+        });
 
     const forwardSignal = (signal: NodeJS.Signals) => {
       if (!child.killed) {
