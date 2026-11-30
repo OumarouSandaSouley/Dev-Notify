@@ -186,6 +186,8 @@ For local development that is `http://localhost:3000/api/auth/callback/github`.
 | `BETTER_AUTH_URL` | Public origin, `http://localhost:3000` locally. On Vercel Production set the real domain; leave it unset on Preview |
 | `GITHUB_CLIENT_ID` | GitHub OAuth client id |
 | `GITHUB_CLIENT_SECRET` | GitHub OAuth client secret |
+| `RESEND_API_KEY` | Resend API key used to email finished commands. If unset, runs are stored and no email is sent |
+| `RESEND_FROM` | From address on a domain verified in Resend, for example `Devnotify <notify@example.com>` |
 
 4. Apply the schema and start the app from that folder. On Vercel, the project root is the `web` folder itself.
 
@@ -223,6 +225,8 @@ devnotify --api-url http://localhost:3000 --remote --min-duration 0 -- echo hell
 ```
 
 The dashboard records the command (truncated, with obvious tokens redacted), exit code, duration, hostname, working directory, and the key's name. Commands shorter than `minDuration` are not sent. The account is limited to 120 events per hour per key.
+
+Email is off until you turn it on under **Settings**. Choose all remote runs, or failures only. The GitHub address on the account always receives the message, and you can add other addresses there. `--remote` is still the only trigger: nothing is emailed for a purely local notification.
 
 ## Local development
 
