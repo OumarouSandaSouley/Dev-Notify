@@ -230,40 +230,35 @@ Email is off until you turn it on under **Settings**. Choose all remote runs, or
 
 ## Local development
 
+Prerequisites: [Rust toolchain](https://rustup.rs/) (`rustc` and `cargo`).
+
 ```bash
 git clone https://github.com/OumarouSandaSouley/Dev-Notify.git
 cd Dev-Notify
-npm install
-npm run build
-node dist/cli.js --min-duration 0 -- echo hello
+cargo build --workspace
+cargo test --workspace
+cargo run -p devnotify-cli -- --help
+cargo run -p devnotify-cli -- --version
 ```
 
-Useful scripts:
+Useful commands:
 
-| Script | Description |
-|--------|-------------|
-| `npm run build` | Compile TypeScript to `dist/` with tsup |
-| `npm run dev` | Watch mode rebuild |
-| `npm run prepublishOnly` | Runs the build before publish |
+| Command | Description |
+|---------|-------------|
+| `cargo build --workspace` | Build both `devnotify-core` and `devnotify-cli` |
+| `cargo test --workspace` | Run unit and integration tests across the workspace |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Run Clippy lints across all workspace targets |
+| `cargo fmt --check` | Verify Rust formatting |
 
 ## Project layout
 
 ```text
 dev-notify/
-├── assets/                 # logo, sounds, Windows shortcut installer
-├── src/
-│   ├── cli.ts              # commander entrypoint
-│   ├── config.ts           # config load + merge
-│   ├── notify.ts           # desktop notification
-│   ├── run.ts              # spawn + timing + signals
-│   ├── sounds.ts           # WAV playback
-│   ├── assets.ts           # bundled asset paths
-│   ├── types.ts            # shared types / defaults
-│   ├── windows-shortcut.ts # Start Menu AUMID registration
-│   ├── credentials.ts      # ~/.devnotify/credentials.json
-│   ├── login.ts            # browser login callback
-│   └── remote.ts           # dashboard HTTP client
-├── package.json
+├── assets/                     # logo, sounds, Windows shortcut installer
+├── crates/
+│   ├── devnotify-core/         # reusable core library crate
+│   └── devnotify-cli/          # lightweight `devnotify` binary crate
+├── Cargo.toml                  # Cargo workspace manifest
 └── README.md
 ```
 
@@ -275,7 +270,7 @@ Quick version:
 
 1. Fork the repo and create a feature branch from `main`
 2. Make your change (keep commits focused)
-3. Run `npm run build` and smoke-test locally
+3. Run `cargo test --workspace` and smoke-test `cargo run -p devnotify-cli -- --version`
 4. Open a pull request describing the *why*
 
 ## License
