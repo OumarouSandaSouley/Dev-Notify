@@ -6,8 +6,10 @@
 
 use std::time::Duration;
 
+pub mod excerpt;
 pub mod runner;
 
+pub use excerpt::{FailureExcerptBuffer, FAILURE_EXCERPT_MAX_LINES};
 pub use runner::{
     run_command, CommandSpec, OutputSink, OutputStream, RunError, RunResult, StdStreamSink,
 };

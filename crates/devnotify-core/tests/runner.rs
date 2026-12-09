@@ -4,7 +4,9 @@ use std::sync::{mpsc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use devnotify_core::{run_command, CommandSpec, ExecutionStatus, OutputSink, OutputStream};
+use devnotify_core::{
+    run_command, CommandSpec, ExecutionStatus, OutputSink, OutputStream, FAILURE_EXCERPT_MAX_LINES,
+};
 
 const CHILD_ENV: &str = "DEVNOTIFY_CORE_RUNNER_TEST_MODE";
 
@@ -46,6 +48,22 @@ fn child_helper() {
             let cwd = env::current_dir().expect("current dir");
             println!("CWD={}", cwd.display());
             let _ = io::stdout().flush();
+        }
+        "fail_with_overflow_ansi" => {
+            for i in 1..=40 {
+                println!("\x1b[36mout-line-{i}\x1b[0m");
+                let _ = io::stdout().flush();
+                eprintln!("\x1b[31merr-line-{i}\x1b[0m");
+                let _ = io::stderr().flush();
+            }
+            std::process::exit(1);
+        }
+        "fail_with_both_streams_ansi" => {
+            println!("\x1b[36mboth-out-1\x1b[0m");
+            let _ = io::stdout().flush();
+            eprintln!("\x1b[31mboth-err-1\x1b[0m");
+            let _ = io::stderr().flush();
+            std::process::exit(1);
         }
         other => panic!("unknown child mode: {other}"),
     }
@@ -188,9 +206,55 @@ fn reports_nonzero_exit_code_and_failure_status() {
     let res = run_command(&spec, &sink).expect("nonzero exit is still Ok(RunResult)");
     assert_eq!(res.exit_code, 42);
     assert_eq!(res.status, ExecutionStatus::Failed);
+    let excerpt = res
+        .failure_excerpt
+        .expect("failure excerpt should be present");
+    assert!(excerpt.contains("ERR_EXIT_42"));
 
     let stderr = String::from_utf8_lossy(&sink.stderr.lock().expect("stderr lock")).into_owned();
     assert!(stderr.contains("ERR_EXIT_42"));
+}
+
+#[test]
+fn captures_last_30_clean_lines_on_failure_and_omits_on_success() {
+    let (ok_sink, _rx) = RecordingSink::new();
+    let ok_res = run_command(&child_spec("stream_before_exit"), &ok_sink)
+        .expect("stream_before_exit succeeds");
+    assert_eq!(ok_res.exit_code, 0);
+    assert_eq!(ok_res.failure_excerpt, None);
+
+    let (fail_sink, _rx) = RecordingSink::new();
+    let fail_res = run_command(&child_spec("fail_with_overflow_ansi"), &fail_sink)
+        .expect("fail_with_overflow_ansi returns RunResult");
+    assert_eq!(fail_res.exit_code, 1);
+    assert_eq!(fail_res.status, ExecutionStatus::Failed);
+
+    let excerpt = fail_res
+        .failure_excerpt
+        .expect("nonzero exit should retain failure excerpt");
+    assert!(
+        !excerpt.contains('\x1b'),
+        "ANSI escape sequences must be stripped: {excerpt}"
+    );
+    let lines: Vec<&str> = excerpt.lines().collect();
+    assert_eq!(lines.len(), FAILURE_EXCERPT_MAX_LINES);
+    assert!(!lines.contains(&"out-line-1"));
+    assert!(!lines.contains(&"err-line-1"));
+    assert!(lines
+        .iter()
+        .all(|line| line.starts_with("out-line-") || line.starts_with("err-line-")));
+
+    let (both_sink, _rx) = RecordingSink::new();
+    let both_res = run_command(&child_spec("fail_with_both_streams_ansi"), &both_sink)
+        .expect("fail_with_both_streams_ansi returns RunResult");
+    assert_eq!(both_res.exit_code, 1);
+    let both_excerpt = both_res
+        .failure_excerpt
+        .expect("nonzero exit should retain failure excerpt");
+    assert!(!both_excerpt.contains('\x1b'));
+    let both_lines: Vec<&str> = both_excerpt.lines().collect();
+    assert!(both_lines.contains(&"both-out-1"));
+    assert!(both_lines.contains(&"both-err-1"));
 }
 
 #[test]
