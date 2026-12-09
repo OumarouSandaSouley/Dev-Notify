@@ -8,6 +8,7 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::excerpt::FailureExcerptBuffer;
 use crate::ExecutionStatus;
 
 const STREAM_BUFFER_SIZE: usize = 8192;
@@ -136,7 +137,7 @@ impl CommandSpec {
 }
 
 /// Summary of a completed child process execution.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunResult {
     /// Exit status code reported by the child process.
     pub exit_code: i32,
@@ -144,6 +145,21 @@ pub struct RunResult {
     pub status: ExecutionStatus,
     /// Monotonic elapsed runtime measured around the child process lifetime.
     pub duration: Duration,
+    /// Last clean output lines across `stdout` and `stderr` when `exit_code != 0`.
+    pub failure_excerpt: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+struct TeeSink<'a> {
+    primary: &'a dyn OutputSink,
+    excerpt: &'a FailureExcerptBuffer,
+}
+
+impl OutputSink for TeeSink<'_> {
+    fn write_chunk(&self, stream: OutputStream, bytes: &[u8]) -> io::Result<()> {
+        self.excerpt.push_chunk(stream, bytes);
+        self.primary.write_chunk(stream, bytes)
+    }
 }
 
 /// Errors produced when spawning, streaming, or waiting on a child command.
@@ -229,12 +245,17 @@ pub fn run_command(spec: &CommandSpec, sink: &dyn OutputSink) -> Result<RunResul
 
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
+    let excerpt = FailureExcerptBuffer::new();
+    let tee = TeeSink {
+        primary: sink,
+        excerpt: &excerpt,
+    };
 
     let (wait_result, stdout_result, stderr_result) = thread::scope(|scope| {
         let stdout_handle = stdout
-            .map(|reader| scope.spawn(move || pump_stream(reader, OutputStream::Stdout, sink)));
+            .map(|reader| scope.spawn(move || pump_stream(reader, OutputStream::Stdout, &tee)));
         let stderr_handle = stderr
-            .map(|reader| scope.spawn(move || pump_stream(reader, OutputStream::Stderr, sink)));
+            .map(|reader| scope.spawn(move || pump_stream(reader, OutputStream::Stderr, &tee)));
 
         let wait_result = child.wait().map(|status| (status, started.elapsed()));
 
@@ -253,6 +274,7 @@ pub fn run_command(spec: &CommandSpec, sink: &dyn OutputSink) -> Result<RunResul
         exit_code,
         status: ExecutionStatus::from_exit_code(exit_code),
         duration,
+        failure_excerpt: excerpt.into_excerpt(exit_code),
     })
 }
 
