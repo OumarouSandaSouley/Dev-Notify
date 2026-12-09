@@ -10,6 +10,7 @@ pub mod audio;
 pub mod excerpt;
 pub mod notify;
 pub mod runner;
+pub mod storage;
 
 pub use audio::{chime_sample_rate, synthesize_chime, AudioBackend, ChimeKind, RodioAudioBackend};
 pub use excerpt::{FailureExcerptBuffer, FAILURE_EXCERPT_MAX_LINES};
@@ -19,6 +20,9 @@ pub use notify::{
 };
 pub use runner::{
     run_command, CommandSpec, OutputSink, OutputStream, RunError, RunResult, StdStreamSink,
+};
+pub use storage::{
+    system_time_to_unix_ms, ExecutionRecord, HistoryStore, NewExecution, StorageError,
 };
 
 /// Crate version exposed for frontends and diagnostics.

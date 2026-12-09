@@ -8,7 +8,10 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+directories.workspace = true
 rodio.workspace = true
+rusqlite.workspace = true
+ulid.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 tauri-winrt-notification.workspace = true
