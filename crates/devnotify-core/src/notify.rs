@@ -286,7 +286,7 @@ fn truncate_text(text: &str, max_chars: usize) -> String {
     }
 }
 
-fn ensure_cached_icon() -> Option<PathBuf> {
+pub(crate) fn ensure_cached_icon() -> Option<PathBuf> {
     let dir = std::env::temp_dir().join("devnotify");
     let icon_path = dir.join("icon.png");
     if fs::metadata(&icon_path)

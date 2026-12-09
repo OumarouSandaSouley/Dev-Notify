@@ -187,6 +187,7 @@ dependencies = [
  "rusqlite",
  "tauri-winrt-notification",
  "ulid",
+ "windows-sys",
 ]
 
 [[package]]

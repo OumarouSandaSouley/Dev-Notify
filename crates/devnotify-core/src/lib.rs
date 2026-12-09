@@ -8,15 +8,22 @@ use std::time::Duration;
 
 pub mod audio;
 pub mod excerpt;
+pub mod focus;
 pub mod notify;
+pub mod rules;
 pub mod runner;
 pub mod storage;
 
 pub use audio::{chime_sample_rate, synthesize_chime, AudioBackend, ChimeKind, RodioAudioBackend};
 pub use excerpt::{FailureExcerptBuffer, FAILURE_EXCERPT_MAX_LINES};
+pub use focus::{FocusDetector, OsFocusDetector, TerminalFocus};
 pub use notify::{
     build_desktop_notification, deliver_alert_with, deliver_native_alert, CompletionEvent,
     DeliveryReport, DesktopNotification, NativeNotificationBackend, NotificationBackend,
+};
+pub use rules::{
+    deliver_alert_with_policy, deliver_native_alert_with_policy, evaluate_alert_policy,
+    AlertDecision, SuppressionReason,
 };
 pub use runner::{
     run_command, CommandSpec, OutputSink, OutputStream, RunError, RunResult, StdStreamSink,
@@ -65,8 +72,15 @@ pub struct NotifyConfig {
     pub desktop: bool,
     /// Whether audio alerts are enabled.
     pub sound: bool,
-    /// Minimum command duration before alerting on success.
+    /// Minimum command duration before alerting on success when
+    /// [`Self::suppress_quick_success`] is enabled.
     pub min_duration: Duration,
+    /// Suppress desktop and audio alerts for successful runs faster than
+    /// [`Self::min_duration`] (disabled by default).
+    pub suppress_quick_success: bool,
+    /// Suppress desktop and audio alerts when the hosting terminal is focused
+    /// (disabled by default).
+    pub suppress_when_focused: bool,
     /// Desktop notification title for successful runs.
     pub success_title: String,
     /// Desktop notification title for failed runs.
@@ -79,6 +93,8 @@ impl Default for NotifyConfig {
             desktop: true,
             sound: true,
             min_duration: DEFAULT_MIN_DURATION,
+            suppress_quick_success: false,
+            suppress_when_focused: false,
             success_title: "Command succeeded".to_owned(),
             failure_title: "Command failed".to_owned(),
         }
@@ -108,6 +124,8 @@ mod tests {
         assert!(cfg.desktop);
         assert!(cfg.sound);
         assert_eq!(cfg.min_duration, DEFAULT_MIN_DURATION);
+        assert!(!cfg.suppress_quick_success);
+        assert!(!cfg.suppress_when_focused);
         assert_eq!(cfg.success_title, "Command succeeded");
         assert_eq!(cfg.failure_title, "Command failed");
     }
