@@ -11,28 +11,31 @@ Thanks for taking the time to contribute. This guide covers the basics to keep c
 
 ## Development setup
 
+Requirements: [Rust toolchain](https://rustup.rs/) (`rustc` and `cargo`).
+
 ```bash
 git clone https://github.com/OumarouSandaSouley/Dev-Notify.git
 cd Dev-Notify
-npm install
-npm run build
-node dist/cli.js --min-duration 0 -- echo hello
+cargo build --workspace
+cargo test --workspace
+cargo run -p devnotify-cli -- --help
+cargo run -p devnotify-cli -- --version
 ```
 
-Requirements: Node.js 18+.
+Useful commands:
 
-Useful scripts:
-
-| Script | Description |
-|--------|-------------|
-| `npm run build` | Compile TypeScript to `dist/` |
-| `npm run dev` | Rebuild on file changes |
+| Command | Description |
+|---------|-------------|
+| `cargo build --workspace` | Build `devnotify-core` and `devnotify-cli` |
+| `cargo test --workspace` | Run workspace unit and integration tests |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Run Clippy lints across all workspace targets |
+| `cargo fmt --check` | Check Rust formatting |
 
 ## Coding conventions
 
 - Keep the CLI minimal — prefer clear defaults over new flags
-- TypeScript, ESM, strict mode
-- Match existing naming and file layout under `src/`
+- Idiomatic Rust; keep `devnotify-core` free of CLI-specific dependencies
+- Match existing workspace layout under `crates/`
 - Do not expose branding assets (logo / icon) as user-configurable options
 - Prefer small, focused commits with conventional messages (`feat:`, `fix:`, `docs:`, `refactor:`, `chore:`)
 
@@ -40,7 +43,7 @@ Useful scripts:
 
 1. Fork and create a branch from `main`
 2. Make your change and keep the diff focused on one concern
-3. Run `npm run build` and smoke-test the CLI locally
+3. Run `cargo test --workspace` and smoke-test `cargo run -p devnotify-cli -- --version`
 4. Update the README when behavior, flags or config change
 5. Open a PR with a short summary of the *why*, plus how you tested it
 
