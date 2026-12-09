@@ -14,3 +14,6 @@ authors = ["OumarouSandaSouley"]
 
 [workspace.dependencies]
 devnotify-core = { path = "crates/devnotify-core" }
+notify-rust = "4.19"
+rodio = { version = "0.23", default-features = false, features = ["playback"] }
+tauri-winrt-notification = "0.8"
