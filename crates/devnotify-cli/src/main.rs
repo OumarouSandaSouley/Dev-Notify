@@ -3,17 +3,19 @@
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-use devnotify_core::{NotifyConfig, CORE_VERSION};
+use devnotify_core::{
+    run_command, CommandSpec, NotifyConfig, OutputSink, StdStreamSink, CORE_VERSION,
+};
 
 const CLI_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Parsed top-level action for the CLI scaffold.
+/// Parsed top-level action for the CLI.
 #[derive(Debug, PartialEq, Eq)]
 enum CliAction {
     Help,
     Version,
     MissingCommand,
-    RunStub(Vec<String>),
+    Run(Vec<String>),
 }
 
 fn parse_args<I>(args: I) -> CliAction
@@ -25,7 +27,14 @@ where
         None => CliAction::MissingCommand,
         Some("-h" | "--help") => CliAction::Help,
         Some("-V" | "--version") => CliAction::Version,
-        Some(_) => CliAction::RunStub(args),
+        Some("--") => {
+            if args.len() <= 1 {
+                CliAction::MissingCommand
+            } else {
+                CliAction::Run(args[1..].to_vec())
+            }
+        }
+        Some(_) => CliAction::Run(args),
     }
 }
 
@@ -55,7 +64,15 @@ fn write_stdout_line<W: Write>(out: &mut W, text: &str) -> ExitCode {
     }
 }
 
-fn run<I, WOut, WErr>(args: I, out: &mut WOut, err: &mut WErr) -> ExitCode
+fn to_exit_code(code: i32) -> ExitCode {
+    if code == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(u8::try_from(code).unwrap_or(1))
+    }
+}
+
+fn run<I, WOut, WErr>(args: I, out: &mut WOut, err: &mut WErr, sink: &dyn OutputSink) -> ExitCode
 where
     I: IntoIterator<Item = String>,
     WOut: Write,
@@ -68,21 +85,35 @@ where
             let _ = writeln!(err, "{}", format_help());
             ExitCode::from(2)
         }
-        CliAction::RunStub(cmd) => {
-            let _ = writeln!(
-                err,
-                "devnotify: command runner not yet wired for: {}",
-                cmd.join(" ")
-            );
-            ExitCode::from(2)
+        CliAction::Run(cmd) => {
+            let spec = match CommandSpec::from_argv(cmd) {
+                Ok(spec) => spec,
+                Err(error) => {
+                    let _ = writeln!(err, "devnotify: {error}");
+                    return ExitCode::from(2);
+                }
+            };
+
+            match run_command(&spec, sink) {
+                Ok(result) => to_exit_code(result.exit_code),
+                Err(error) => {
+                    let _ = writeln!(err, "devnotify: {error}");
+                    ExitCode::FAILURE
+                }
+            }
         }
     }
 }
 
 fn main() -> ExitCode {
-    let mut stdout = io::stdout().lock();
-    let mut stderr = io::stderr().lock();
-    run(std::env::args().skip(1), &mut stdout, &mut stderr)
+    let mut stdout = io::stdout();
+    let mut stderr = io::stderr();
+    run(
+        std::env::args().skip(1),
+        &mut stdout,
+        &mut stderr,
+        &StdStreamSink,
+    )
 }
 
 #[cfg(test)]
@@ -90,12 +121,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_help_and_version_flags() {
+    fn parses_help_version_and_double_dash_commands() {
         assert_eq!(parse_args(["--help".to_owned()]), CliAction::Help);
         assert_eq!(parse_args(["-h".to_owned()]), CliAction::Help);
         assert_eq!(parse_args(["--version".to_owned()]), CliAction::Version);
         assert_eq!(parse_args(["-V".to_owned()]), CliAction::Version);
         assert_eq!(parse_args(Vec::<String>::new()), CliAction::MissingCommand);
+        assert_eq!(parse_args(["--".to_owned()]), CliAction::MissingCommand);
+        assert_eq!(
+            parse_args(["--".to_owned(), "-V".to_owned()]),
+            CliAction::Run(vec!["-V".to_owned()])
+        );
+        assert_eq!(
+            parse_args(["cargo".to_owned(), "test".to_owned()]),
+            CliAction::Run(vec!["cargo".to_owned(), "test".to_owned()])
+        );
     }
 
     #[test]
@@ -103,7 +143,7 @@ mod tests {
         let mut out = Vec::new();
         let mut err = Vec::new();
 
-        let code = run(["--version".to_owned()], &mut out, &mut err);
+        let code = run(["--version".to_owned()], &mut out, &mut err, &StdStreamSink);
         assert_eq!(code, ExitCode::SUCCESS);
         let text = String::from_utf8(out).expect("utf8 output");
         assert!(text.contains(CORE_VERSION));
@@ -111,7 +151,7 @@ mod tests {
 
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let code = run(["--help".to_owned()], &mut out, &mut err);
+        let code = run(["--help".to_owned()], &mut out, &mut err, &StdStreamSink);
         assert_eq!(code, ExitCode::SUCCESS);
         let help = String::from_utf8(out).expect("utf8 output");
         assert!(help.contains("Usage:"));
@@ -135,13 +175,22 @@ mod tests {
         let mut out = FailingWriter;
         let mut err = Vec::new();
         assert_eq!(
-            run(["--help".to_owned()], &mut out, &mut err),
+            run(["--help".to_owned()], &mut out, &mut err, &StdStreamSink),
             ExitCode::FAILURE
         );
         assert_eq!(
-            run(["--version".to_owned()], &mut out, &mut err),
+            run(["--version".to_owned()], &mut out, &mut err, &StdStreamSink),
             ExitCode::FAILURE
         );
         assert!(err.is_empty());
+    }
+
+    #[test]
+    fn to_exit_code_never_maps_nonzero_to_zero() {
+        assert_eq!(to_exit_code(0), ExitCode::SUCCESS);
+        assert_eq!(to_exit_code(1), ExitCode::from(1));
+        assert_eq!(to_exit_code(42), ExitCode::from(42));
+        assert_eq!(to_exit_code(-1), ExitCode::from(1));
+        assert_eq!(to_exit_code(256), ExitCode::from(1));
     }
 }
