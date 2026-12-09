@@ -6,3 +6,12 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+
+[dependencies]
+rodio.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+tauri-winrt-notification.workspace = true
+
+[target.'cfg(not(target_os = "windows"))'.dependencies]
+notify-rust.workspace = true

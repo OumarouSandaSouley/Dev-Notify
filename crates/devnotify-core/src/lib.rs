@@ -6,10 +6,17 @@
 
 use std::time::Duration;
 
+pub mod audio;
 pub mod excerpt;
+pub mod notify;
 pub mod runner;
 
+pub use audio::{chime_sample_rate, synthesize_chime, AudioBackend, ChimeKind, RodioAudioBackend};
 pub use excerpt::{FailureExcerptBuffer, FAILURE_EXCERPT_MAX_LINES};
+pub use notify::{
+    build_desktop_notification, deliver_alert_with, deliver_native_alert, CompletionEvent,
+    DeliveryReport, DesktopNotification, NativeNotificationBackend, NotificationBackend,
+};
 pub use runner::{
     run_command, CommandSpec, OutputSink, OutputStream, RunError, RunResult, StdStreamSink,
 };
