@@ -51,10 +51,23 @@ fn devnotify_binary_prints_version_and_help() {
 fn devnotify_binary_streams_output_and_propagates_exit_codes() {
     let bin = env!("CARGO_BIN_EXE_devnotify");
     let self_exe = env::current_exe().expect("current_exe");
+    let db_path = env::temp_dir().join(format!("devnotify-cli-test-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&db_path);
+
+    let empty_hist = Command::new(bin)
+        .env("DEVNOTIFY_HISTORY_DB", &db_path)
+        .arg("history")
+        .output()
+        .expect("run empty history");
+    assert!(empty_hist.status.success());
+    assert!(String::from_utf8_lossy(&empty_hist.stdout).contains("No saved executions yet."));
 
     let ok_out = Command::new(bin)
+        .env("DEVNOTIFY_HISTORY_DB", &db_path)
         .env(CHILD_ENV, "ok")
         .args([
+            "--no-desktop",
+            "--no-sound",
             "--",
             &self_exe.to_string_lossy(),
             "--exact",
@@ -68,8 +81,11 @@ fn devnotify_binary_streams_output_and_propagates_exit_codes() {
     assert!(String::from_utf8_lossy(&ok_out.stderr).contains("CLI_STDERR_OK"));
 
     let fail_out = Command::new(bin)
+        .env("DEVNOTIFY_HISTORY_DB", &db_path)
         .env(CHILD_ENV, "fail_7")
         .args([
+            "--no-desktop",
+            "--no-sound",
             "--",
             &self_exe.to_string_lossy(),
             "--exact",
@@ -80,6 +96,19 @@ fn devnotify_binary_streams_output_and_propagates_exit_codes() {
         .expect("run wrapped failing child");
     assert_eq!(fail_out.status.code(), Some(7));
     assert!(String::from_utf8_lossy(&fail_out.stderr).contains("CLI_STDERR_FAIL"));
+
+    let hist = Command::new(bin)
+        .env("DEVNOTIFY_HISTORY_DB", &db_path)
+        .arg("history")
+        .output()
+        .expect("run populated history");
+    assert!(hist.status.success());
+    let hist_out = String::from_utf8_lossy(&hist.stdout);
+    assert!(hist_out.contains("FAIL"));
+    assert!(hist_out.contains("exit=7"));
+    assert!(hist_out.contains("OK"));
+
+    let _ = std::fs::remove_file(&db_path);
 }
 
 #[test]

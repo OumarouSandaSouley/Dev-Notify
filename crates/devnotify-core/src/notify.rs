@@ -9,7 +9,8 @@ use crate::audio::{AudioBackend, ChimeKind, RodioAudioBackend};
 use crate::runner::RunResult;
 use crate::{ExecutionStatus, NotifyConfig};
 
-const BUNDLED_ICON_PNG: &[u8] = include_bytes!("../../../assets/icon.png");
+const BUNDLED_SUCCESS_ICON_PNG: &[u8] = include_bytes!("../../../assets/success.png");
+const BUNDLED_FAILURE_ICON_PNG: &[u8] = include_bytes!("../../../assets/failure.png");
 
 #[cfg(target_os = "windows")]
 const WINDOWS_APP_ID: &str = "dev.devnotify.cli";
@@ -205,7 +206,7 @@ pub fn deliver_native_alert(event: &CompletionEvent, config: &NotifyConfig) -> D
         config,
         &NativeNotificationBackend,
         &RodioAudioBackend,
-        ensure_cached_icon(),
+        ensure_cached_icon(event.status.is_success()),
     )
 }
 
@@ -286,17 +287,22 @@ fn truncate_text(text: &str, max_chars: usize) -> String {
     }
 }
 
-pub(crate) fn ensure_cached_icon() -> Option<PathBuf> {
+pub(crate) fn ensure_cached_icon(is_success: bool) -> Option<PathBuf> {
+    let (file_name, bytes) = if is_success {
+        ("success.png", BUNDLED_SUCCESS_ICON_PNG)
+    } else {
+        ("failure.png", BUNDLED_FAILURE_ICON_PNG)
+    };
     let dir = std::env::temp_dir().join("devnotify");
-    let icon_path = dir.join("icon.png");
+    let icon_path = dir.join(file_name);
     if fs::metadata(&icon_path)
-        .map(|m| m.len() == BUNDLED_ICON_PNG.len() as u64)
+        .map(|m| m.len() == bytes.len() as u64)
         .unwrap_or(false)
     {
         return Some(icon_path);
     }
     fs::create_dir_all(&dir).ok()?;
-    fs::write(&icon_path, BUNDLED_ICON_PNG).ok()?;
+    fs::write(&icon_path, bytes).ok()?;
     Some(icon_path)
 }
 

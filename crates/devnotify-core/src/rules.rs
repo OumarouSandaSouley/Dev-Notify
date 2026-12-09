@@ -88,7 +88,7 @@ pub fn deliver_native_alert_with_policy(
         &OsFocusDetector,
         &NativeNotificationBackend,
         &RodioAudioBackend,
-        ensure_cached_icon(),
+        ensure_cached_icon(event.status.is_success()),
     )
 }
 

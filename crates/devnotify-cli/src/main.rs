@@ -2,20 +2,29 @@
 
 use std::io::{self, Write};
 use std::process::ExitCode;
+use std::time::{Duration, SystemTime};
 
 use devnotify_core::{
-    run_command, CommandSpec, NotifyConfig, OutputSink, StdStreamSink, CORE_VERSION,
+    deliver_native_alert_with_policy, run_command, CommandSpec, CompletionEvent, ExecutionStatus,
+    HistoryStore, NewExecution, NotifyConfig, OutputSink, StdStreamSink, CORE_VERSION,
 };
 
 const CLI_VERSION: &str = env!("CARGO_PKG_VERSION");
+const DEFAULT_HISTORY_LIMIT: usize = 20;
 
-/// Parsed top-level action for the CLI.
 #[derive(Debug, PartialEq, Eq)]
 enum CliAction {
     Help,
     Version,
     MissingCommand,
-    Run(Vec<String>),
+    InvalidFlag(String),
+    History {
+        limit: usize,
+    },
+    Run {
+        config: NotifyConfig,
+        cmd: Vec<String>,
+    },
 }
 
 fn parse_args<I>(args: I) -> CliAction
@@ -23,19 +32,88 @@ where
     I: IntoIterator<Item = String>,
 {
     let args: Vec<String> = args.into_iter().collect();
-    match args.first().map(String::as_str) {
-        None => CliAction::MissingCommand,
-        Some("-h" | "--help") => CliAction::Help,
-        Some("-V" | "--version") => CliAction::Version,
-        Some("--") => {
-            if args.len() <= 1 {
-                CliAction::MissingCommand
-            } else {
-                CliAction::Run(args[1..].to_vec())
+    if args.is_empty() {
+        return CliAction::MissingCommand;
+    }
+
+    let mut config = NotifyConfig::default();
+    let mut idx = 0;
+
+    while idx < args.len() {
+        let arg = args[idx].as_str();
+        match arg {
+            "-h" | "--help" => return CliAction::Help,
+            "-V" | "--version" => return CliAction::Version,
+            "--sound" => config.sound = true,
+            "--no-sound" => config.sound = false,
+            "--desktop" => config.desktop = true,
+            "--no-desktop" => config.desktop = false,
+            "--suppress-quick-success" => config.suppress_quick_success = true,
+            "--no-suppress-quick-success" => config.suppress_quick_success = false,
+            "--suppress-when-focused" => config.suppress_when_focused = true,
+            "--no-suppress-when-focused" => config.suppress_when_focused = false,
+            "--min-duration" => {
+                let Some(val) = args.get(idx + 1) else {
+                    return CliAction::InvalidFlag("--min-duration requires a value".to_owned());
+                };
+                let Ok(secs) = val.parse::<u64>() else {
+                    return CliAction::InvalidFlag(format!(
+                        "invalid --min-duration value: '{val}'"
+                    ));
+                };
+                config.min_duration = Duration::from_secs(secs);
+                idx += 1;
+            }
+            "--" => {
+                let rest = args[idx + 1..].to_vec();
+                return if rest.is_empty() {
+                    CliAction::MissingCommand
+                } else {
+                    CliAction::Run { config, cmd: rest }
+                };
+            }
+            "history" if idx == 0 => {
+                return parse_history_args(&args[1..]);
+            }
+            other if other.starts_with('-') => {
+                return CliAction::InvalidFlag(format!("unknown option: '{other}'"));
+            }
+            _ => {
+                return CliAction::Run {
+                    config,
+                    cmd: args[idx..].to_vec(),
+                };
             }
         }
-        Some(_) => CliAction::Run(args),
+        idx += 1;
     }
+
+    CliAction::MissingCommand
+}
+
+fn parse_history_args(args: &[String]) -> CliAction {
+    let mut limit = DEFAULT_HISTORY_LIMIT;
+    let mut idx = 0;
+    while idx < args.len() {
+        match args[idx].as_str() {
+            "-h" | "--help" => return CliAction::Help,
+            "--limit" => {
+                let Some(val) = args.get(idx + 1) else {
+                    return CliAction::InvalidFlag("--limit requires a value".to_owned());
+                };
+                let Ok(parsed) = val.parse::<usize>() else {
+                    return CliAction::InvalidFlag(format!("invalid --limit value: '{val}'"));
+                };
+                limit = parsed;
+                idx += 1;
+            }
+            other => {
+                return CliAction::InvalidFlag(format!("unknown history option: '{other}'"));
+            }
+        }
+        idx += 1;
+    }
+    CliAction::History { limit }
 }
 
 fn format_help() -> String {
@@ -43,11 +121,15 @@ fn format_help() -> String {
     format!(
         "devnotify {CLI_VERSION} (core {CORE_VERSION})\n\
          Get notified when long-running commands finish.\n\n\
-         Usage:\n  devnotify [options] [--] <command...>\n\n\
-         Options:\n  -h, --help       Show help\n  -V, --version    Show version\n\n\
-         Defaults: desktop={}, sound={}, min_duration={}s",
-        defaults.desktop,
-        defaults.sound,
+         Usage:\n  devnotify [options] [--] <command...>\n  devnotify history [--limit <n>]\n\n\
+         Options:\n  \
+           --sound / --no-sound                             Enable or disable audio chime\n  \
+           --desktop / --no-desktop                         Enable or disable desktop toast\n  \
+           --min-duration <secs>                            Quick-success threshold (default: {}s)\n  \
+           --suppress-quick-success / --no-suppress-...     Suppress successes under min-duration\n  \
+           --suppress-when-focused / --no-suppress-...      Suppress alerts when terminal is focused\n  \
+           -h, --help                                       Show help\n  \
+           -V, --version                                    Show version",
         defaults.min_duration.as_secs(),
     )
 }
@@ -72,6 +154,55 @@ fn to_exit_code(code: i32) -> ExitCode {
     }
 }
 
+fn format_duration_ms(ms: u64) -> String {
+    if ms < 1000 {
+        format!("{ms}ms")
+    } else {
+        format!("{:.1}s", ms as f64 / 1000.0)
+    }
+}
+
+fn run_history<WOut: Write, WErr: Write>(limit: usize, out: &mut WOut, err: &mut WErr) -> ExitCode {
+    let store = match HistoryStore::open_default() {
+        Ok(store) => store,
+        Err(error) => {
+            let _ = writeln!(err, "devnotify: failed to open history store: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let records = match store.list_recent(limit) {
+        Ok(records) => records,
+        Err(error) => {
+            let _ = writeln!(err, "devnotify: failed to read history: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    if records.is_empty() {
+        return write_stdout_line(out, "No saved executions yet.");
+    }
+
+    for rec in records {
+        let badge = match rec.status {
+            ExecutionStatus::Succeeded => "OK  ",
+            ExecutionStatus::Failed => "FAIL",
+        };
+        let dur = format_duration_ms(rec.duration_ms);
+        if writeln!(
+            out,
+            "[{badge}] {:>7}  exit={:<3}  {}",
+            dur, rec.exit_code, rec.command
+        )
+        .is_err()
+        {
+            return ExitCode::FAILURE;
+        }
+    }
+
+    ExitCode::SUCCESS
+}
+
 fn run<I, WOut, WErr>(args: I, out: &mut WOut, err: &mut WErr, sink: &dyn OutputSink) -> ExitCode
 where
     I: IntoIterator<Item = String>,
@@ -85,7 +216,13 @@ where
             let _ = writeln!(err, "{}", format_help());
             ExitCode::from(2)
         }
-        CliAction::Run(cmd) => {
+        CliAction::InvalidFlag(msg) => {
+            let _ = writeln!(err, "devnotify: {msg}");
+            ExitCode::from(2)
+        }
+        CliAction::History { limit } => run_history(limit, out, err),
+        CliAction::Run { config, cmd } => {
+            let command_label = cmd.join(" ");
             let spec = match CommandSpec::from_argv(cmd) {
                 Ok(spec) => spec,
                 Err(error) => {
@@ -94,13 +231,37 @@ where
                 }
             };
 
-            match run_command(&spec, sink) {
-                Ok(result) => to_exit_code(result.exit_code),
+            let started_at = SystemTime::now();
+            let result = match run_command(&spec, sink) {
+                Ok(result) => result,
                 Err(error) => {
                     let _ = writeln!(err, "devnotify: {error}");
-                    ExitCode::FAILURE
+                    return ExitCode::FAILURE;
+                }
+            };
+            let finished_at = SystemTime::now();
+
+            let cwd = std::env::current_dir().unwrap_or_default();
+            if let Ok(store) = HistoryStore::open_default() {
+                let entry = NewExecution::from_run_result(
+                    &command_label,
+                    &cwd,
+                    &result,
+                    started_at,
+                    finished_at,
+                );
+                if let Err(error) = store.record_execution(&entry) {
+                    let _ = writeln!(err, "devnotify: warning: failed to save history: {error}");
                 }
             }
+
+            let event = CompletionEvent::from_run_result(command_label, &result);
+            let (_decision, report) = deliver_native_alert_with_policy(&event, &config);
+            for warning in report.warnings() {
+                let _ = writeln!(err, "devnotify: warning: {warning}");
+            }
+
+            to_exit_code(result.exit_code)
         }
     }
 }
@@ -121,7 +282,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_help_version_and_double_dash_commands() {
+    fn parses_help_version_history_and_flags() {
         assert_eq!(parse_args(["--help".to_owned()]), CliAction::Help);
         assert_eq!(parse_args(["-h".to_owned()]), CliAction::Help);
         assert_eq!(parse_args(["--version".to_owned()]), CliAction::Version);
@@ -129,12 +290,40 @@ mod tests {
         assert_eq!(parse_args(Vec::<String>::new()), CliAction::MissingCommand);
         assert_eq!(parse_args(["--".to_owned()]), CliAction::MissingCommand);
         assert_eq!(
-            parse_args(["--".to_owned(), "-V".to_owned()]),
-            CliAction::Run(vec!["-V".to_owned()])
+            parse_args(["history".to_owned()]),
+            CliAction::History {
+                limit: DEFAULT_HISTORY_LIMIT
+            }
         );
         assert_eq!(
-            parse_args(["cargo".to_owned(), "test".to_owned()]),
-            CliAction::Run(vec!["cargo".to_owned(), "test".to_owned()])
+            parse_args(["history".to_owned(), "--limit".to_owned(), "5".to_owned()]),
+            CliAction::History { limit: 5 }
+        );
+        assert_eq!(
+            parse_args(["--".to_owned(), "-V".to_owned()]),
+            CliAction::Run {
+                config: NotifyConfig::default(),
+                cmd: vec!["-V".to_owned()],
+            }
+        );
+        assert_eq!(
+            parse_args([
+                "--no-sound".to_owned(),
+                "--suppress-quick-success".to_owned(),
+                "--min-duration".to_owned(),
+                "10".to_owned(),
+                "cargo".to_owned(),
+                "test".to_owned(),
+            ]),
+            CliAction::Run {
+                config: NotifyConfig {
+                    sound: false,
+                    suppress_quick_success: true,
+                    min_duration: Duration::from_secs(10),
+                    ..NotifyConfig::default()
+                },
+                cmd: vec!["cargo".to_owned(), "test".to_owned()],
+            }
         );
     }
 
@@ -155,6 +344,7 @@ mod tests {
         assert_eq!(code, ExitCode::SUCCESS);
         let help = String::from_utf8(out).expect("utf8 output");
         assert!(help.contains("Usage:"));
+        assert!(help.contains("history"));
         assert!(help.contains(CORE_VERSION));
         assert!(err.is_empty());
     }
