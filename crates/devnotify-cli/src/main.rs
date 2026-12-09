@@ -47,6 +47,14 @@ fn format_version() -> String {
     format!("devnotify {CLI_VERSION} (core {CORE_VERSION})")
 }
 
+fn write_stdout_line<W: Write>(out: &mut W, text: &str) -> ExitCode {
+    if writeln!(out, "{text}").is_err() {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
 fn run<I, WOut, WErr>(args: I, out: &mut WOut, err: &mut WErr) -> ExitCode
 where
     I: IntoIterator<Item = String>,
@@ -54,14 +62,8 @@ where
     WErr: Write,
 {
     match parse_args(args) {
-        CliAction::Help => {
-            let _ = writeln!(out, "{}", format_help());
-            ExitCode::SUCCESS
-        }
-        CliAction::Version => {
-            let _ = writeln!(out, "{}", format_version());
-            ExitCode::SUCCESS
-        }
+        CliAction::Help => write_stdout_line(out, &format_help()),
+        CliAction::Version => write_stdout_line(out, &format_version()),
         CliAction::MissingCommand => {
             let _ = writeln!(err, "{}", format_help());
             ExitCode::from(2)
@@ -114,6 +116,32 @@ mod tests {
         let help = String::from_utf8(out).expect("utf8 output");
         assert!(help.contains("Usage:"));
         assert!(help.contains(CORE_VERSION));
+        assert!(err.is_empty());
+    }
+
+    #[test]
+    fn help_and_version_return_failure_when_stdout_fails() {
+        struct FailingWriter;
+        impl Write for FailingWriter {
+            fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+                Err(io::Error::new(io::ErrorKind::BrokenPipe, "broken pipe"))
+            }
+
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let mut out = FailingWriter;
+        let mut err = Vec::new();
+        assert_eq!(
+            run(["--help".to_owned()], &mut out, &mut err),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            run(["--version".to_owned()], &mut out, &mut err),
+            ExitCode::FAILURE
+        );
         assert!(err.is_empty());
     }
 }
