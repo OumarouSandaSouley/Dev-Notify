@@ -157,6 +157,11 @@ impl HistoryStore {
     /// Returns [`StorageError::DataDirUnavailable`] if the OS data directory
     /// cannot be resolved.
     pub fn default_db_path() -> Result<PathBuf, StorageError> {
+        if let Some(override_path) = std::env::var_os("DEVNOTIFY_HISTORY_DB") {
+            if !override_path.is_empty() {
+                return Ok(PathBuf::from(override_path));
+            }
+        }
         let dirs = ProjectDirs::from("dev", "devnotify", "devnotify")
             .ok_or(StorageError::DataDirUnavailable)?;
         Ok(dirs.data_local_dir().join("history.db"))

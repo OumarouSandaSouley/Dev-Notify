@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 pub mod audio;
+pub mod estimate;
 pub mod excerpt;
 pub mod focus;
 pub mod notify;
@@ -15,6 +16,7 @@ pub mod runner;
 pub mod storage;
 
 pub use audio::{chime_sample_rate, synthesize_chime, AudioBackend, ChimeKind, RodioAudioBackend};
+pub use estimate::{compute_baseline, estimate_progress, DurationBaseline, ProgressEstimate};
 pub use excerpt::{FailureExcerptBuffer, FAILURE_EXCERPT_MAX_LINES};
 pub use focus::{FocusDetector, OsFocusDetector, TerminalFocus};
 pub use notify::{
