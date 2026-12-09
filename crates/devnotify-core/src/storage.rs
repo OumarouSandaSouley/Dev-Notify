@@ -1,0 +1,420 @@
+//! Embedded SQLite execution history store (WAL mode) for `devnotify`.
+
+use std::fmt;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use directories::ProjectDirs;
+use rusqlite::{params, Connection, OptionalExtension, Row};
+use ulid::Ulid;
+
+use crate::runner::RunResult;
+use crate::ExecutionStatus;
+
+const SCHEMA_VERSION: i64 = 1;
+
+/// Errors returned by [`HistoryStore`] initialization, migration, or queries.
+#[derive(Debug)]
+pub enum StorageError {
+    /// Could not resolve an OS-appropriate local data directory.
+    DataDirUnavailable,
+    /// Creating the parent directory for the SQLite database failed.
+    CreateDir {
+        /// Directory path that failed to create.
+        path: PathBuf,
+        /// Underlying I/O error.
+        source: io::Error,
+    },
+    /// SQLite database or query error.
+    Sqlite(rusqlite::Error),
+    /// Stored column value could not be parsed into the expected domain type.
+    InvalidRecord {
+        /// Column/field name.
+        field: &'static str,
+        /// Raw stored value.
+        value: String,
+    },
+}
+
+impl fmt::Display for StorageError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::DataDirUnavailable => {
+                f.write_str("could not determine local data directory for devnotify")
+            }
+            Self::CreateDir { path, source } => {
+                write!(
+                    f,
+                    "failed to create history directory '{}': {source}",
+                    path.display()
+                )
+            }
+            Self::Sqlite(err) => write!(f, "sqlite error: {err}"),
+            Self::InvalidRecord { field, value } => {
+                write!(f, "invalid stored value for '{field}': '{value}'")
+            }
+        }
+    }
+}
+
+impl std::error::Error for StorageError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::DataDirUnavailable | Self::InvalidRecord { .. } => None,
+            Self::CreateDir { source, .. } => Some(source),
+            Self::Sqlite(err) => Some(err),
+        }
+    }
+}
+
+impl From<rusqlite::Error> for StorageError {
+    fn from(err: rusqlite::Error) -> Self {
+        Self::Sqlite(err)
+    }
+}
+
+/// Input payload for recording a completed command execution.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewExecution {
+    /// Command string executed.
+    pub command: String,
+    /// Working directory where the command ran.
+    pub cwd: String,
+    /// Normalized outcome (`Succeeded` or `Failed`).
+    pub status: ExecutionStatus,
+    /// Exit status code reported by the child process.
+    pub exit_code: i32,
+    /// Elapsed runtime in milliseconds.
+    pub duration_ms: u64,
+    /// Optional ANSI-stripped trailing output lines when `status == Failed`.
+    pub failure_excerpt: Option<String>,
+    /// Start timestamp as Unix epoch milliseconds (UTC).
+    pub started_at_ms: i64,
+    /// Finish timestamp as Unix epoch milliseconds (UTC).
+    pub finished_at_ms: i64,
+}
+
+impl NewExecution {
+    /// Builds a [`NewExecution`] from a completed [`RunResult`] and timestamps.
+    #[must_use]
+    pub fn from_run_result(
+        command: impl Into<String>,
+        cwd: impl AsRef<Path>,
+        result: &RunResult,
+        started_at: SystemTime,
+        finished_at: SystemTime,
+    ) -> Self {
+        Self {
+            command: command.into(),
+            cwd: cwd.as_ref().to_string_lossy().into_owned(),
+            status: result.status,
+            exit_code: result.exit_code,
+            duration_ms: u64::try_from(result.duration.as_millis()).unwrap_or(u64::MAX),
+            failure_excerpt: result.failure_excerpt.clone(),
+            started_at_ms: system_time_to_unix_ms(started_at),
+            finished_at_ms: system_time_to_unix_ms(finished_at),
+        }
+    }
+}
+
+/// Persisted execution record returned from [`HistoryStore`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExecutionRecord {
+    /// Unique sortable ULID primary key.
+    pub id: Ulid,
+    /// Command string executed.
+    pub command: String,
+    /// Working directory where the command ran.
+    pub cwd: String,
+    /// Normalized outcome (`Succeeded` or `Failed`).
+    pub status: ExecutionStatus,
+    /// Exit status code reported by the child process.
+    pub exit_code: i32,
+    /// Elapsed runtime in milliseconds.
+    pub duration_ms: u64,
+    /// Optional ANSI-stripped trailing output lines on failure.
+    pub failure_excerpt: Option<String>,
+    /// Start timestamp as Unix epoch milliseconds (UTC).
+    pub started_at_ms: i64,
+    /// Finish timestamp as Unix epoch milliseconds (UTC).
+    pub finished_at_ms: i64,
+}
+
+/// Embedded SQLite store for local command execution history.
+#[derive(Debug)]
+pub struct HistoryStore {
+    conn: Connection,
+    path: PathBuf,
+}
+
+impl HistoryStore {
+    /// Returns the default per-user SQLite database path (`history.db`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StorageError::DataDirUnavailable`] if the OS data directory
+    /// cannot be resolved.
+    pub fn default_db_path() -> Result<PathBuf, StorageError> {
+        let dirs = ProjectDirs::from("dev", "devnotify", "devnotify")
+            .ok_or(StorageError::DataDirUnavailable)?;
+        Ok(dirs.data_local_dir().join("history.db"))
+    }
+
+    /// Opens (or initializes) the history store at the default OS data path.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StorageError`] if the directory cannot be created or SQLite
+    /// initialization/migration fails.
+    pub fn open_default() -> Result<Self, StorageError> {
+        let path = Self::default_db_path()?;
+        Self::open(path)
+    }
+
+    /// Opens (or initializes) a SQLite history store at `path` in WAL mode.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StorageError`] if parent directory creation, pragma setup, or
+    /// schema migration fails.
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, StorageError> {
+        let path = path.as_ref().to_path_buf();
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            fs::create_dir_all(parent).map_err(|source| StorageError::CreateDir {
+                path: parent.to_path_buf(),
+                source,
+            })?;
+        }
+
+        let mut conn = Connection::open(&path)?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
+        conn.pragma_update(None, "busy_timeout", 5000)?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+
+        migrate(&mut conn)?;
+
+        Ok(Self { conn, path })
+    }
+
+    /// Returns the filesystem path of the opened SQLite database.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Queries the active SQLite `journal_mode` pragma.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StorageError::Sqlite`] if the pragma query fails.
+    pub fn journal_mode(&self) -> Result<String, StorageError> {
+        let mode: String = self
+            .conn
+            .pragma_query_value(None, "journal_mode", |row| row.get(0))?;
+        Ok(mode)
+    }
+
+    /// Generates a new ULID and persists `entry` in the `executions` table.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StorageError::Sqlite`] if inserting the row fails.
+    pub fn record_execution(&self, entry: &NewExecution) -> Result<ExecutionRecord, StorageError> {
+        let id = Ulid::generate();
+        let id_str = id.to_string();
+        let status_str = status_to_str(entry.status);
+        let duration_i64 = i64::try_from(entry.duration_ms).unwrap_or(i64::MAX);
+
+        self.conn.execute(
+            "INSERT INTO executions (
+                id, command, cwd, status, exit_code, duration_ms,
+                failure_excerpt, started_at_ms, finished_at_ms
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                id_str,
+                entry.command,
+                entry.cwd,
+                status_str,
+                entry.exit_code,
+                duration_i64,
+                entry.failure_excerpt,
+                entry.started_at_ms,
+                entry.finished_at_ms,
+            ],
+        )?;
+
+        Ok(ExecutionRecord {
+            id,
+            command: entry.command.clone(),
+            cwd: entry.cwd.clone(),
+            status: entry.status,
+            exit_code: entry.exit_code,
+            duration_ms: entry.duration_ms,
+            failure_excerpt: entry.failure_excerpt.clone(),
+            started_at_ms: entry.started_at_ms,
+            finished_at_ms: entry.finished_at_ms,
+        })
+    }
+
+    /// Lists up to `limit` saved executions ordered newest first.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StorageError`] if the query or row decoding fails.
+    pub fn list_recent(&self, limit: usize) -> Result<Vec<ExecutionRecord>, StorageError> {
+        let limit_i64 = i64::try_from(limit).unwrap_or(i64::MAX);
+        let mut stmt = self.conn.prepare(
+            "SELECT id, command, cwd, status, exit_code, duration_ms,
+                    failure_excerpt, started_at_ms, finished_at_ms
+             FROM executions
+             ORDER BY started_at_ms DESC, id DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map([limit_i64], |row| Ok(map_row(row)))?;
+        collect_decoded_rows(rows)
+    }
+
+    /// Returns the most recent failed execution, if any exists.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StorageError`] if the query or row decoding fails.
+    pub fn last_failed(&self) -> Result<Option<ExecutionRecord>, StorageError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, command, cwd, status, exit_code, duration_ms,
+                    failure_excerpt, started_at_ms, finished_at_ms
+             FROM executions
+             WHERE status = 'failed'
+             ORDER BY started_at_ms DESC, id DESC
+             LIMIT 1",
+        )?;
+        let row = stmt.query_row([], |row| Ok(map_row(row))).optional()?;
+        row.transpose()
+    }
+
+    /// Returns up to `limit` recent executions for an exact `command`, newest first.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StorageError`] if the query or row decoding fails.
+    pub fn recent_for_command(
+        &self,
+        command: &str,
+        limit: usize,
+    ) -> Result<Vec<ExecutionRecord>, StorageError> {
+        let limit_i64 = i64::try_from(limit).unwrap_or(i64::MAX);
+        let mut stmt = self.conn.prepare(
+            "SELECT id, command, cwd, status, exit_code, duration_ms,
+                    failure_excerpt, started_at_ms, finished_at_ms
+             FROM executions
+             WHERE command = ?1
+             ORDER BY started_at_ms DESC, id DESC
+             LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![command, limit_i64], |row| Ok(map_row(row)))?;
+        collect_decoded_rows(rows)
+    }
+}
+
+/// Converts a [`SystemTime`] to UTC Unix epoch milliseconds.
+#[must_use]
+pub fn system_time_to_unix_ms(time: SystemTime) -> i64 {
+    match time.duration_since(UNIX_EPOCH) {
+        Ok(d) => i64::try_from(d.as_millis()).unwrap_or(i64::MAX),
+        Err(err) => {
+            let ms = i64::try_from(err.duration().as_millis()).unwrap_or(i64::MAX);
+            -ms
+        }
+    }
+}
+
+fn migrate(conn: &mut Connection) -> Result<(), StorageError> {
+    let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version >= SCHEMA_VERSION {
+        return Ok(());
+    }
+
+    let tx = conn.transaction()?;
+    if version < 1 {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS executions (
+                id              TEXT PRIMARY KEY NOT NULL,
+                command         TEXT NOT NULL,
+                cwd             TEXT NOT NULL,
+                status          TEXT NOT NULL CHECK (status IN ('succeeded', 'failed')),
+                exit_code       INTEGER NOT NULL,
+                duration_ms     INTEGER NOT NULL,
+                failure_excerpt TEXT,
+                started_at_ms   INTEGER NOT NULL,
+                finished_at_ms  INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_executions_started_at
+                ON executions (started_at_ms DESC, id DESC);
+            CREATE INDEX IF NOT EXISTS idx_executions_command_started_at
+                ON executions (command, started_at_ms DESC, id DESC);",
+        )?;
+    }
+    tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn status_to_str(status: ExecutionStatus) -> &'static str {
+    match status {
+        ExecutionStatus::Succeeded => "succeeded",
+        ExecutionStatus::Failed => "failed",
+    }
+}
+
+fn status_from_str(value: &str) -> Result<ExecutionStatus, StorageError> {
+    match value {
+        "succeeded" => Ok(ExecutionStatus::Succeeded),
+        "failed" => Ok(ExecutionStatus::Failed),
+        _ => Err(StorageError::InvalidRecord {
+            field: "status",
+            value: value.to_owned(),
+        }),
+    }
+}
+
+fn map_row(row: &Row<'_>) -> Result<ExecutionRecord, StorageError> {
+    let id_str: String = row.get(0)?;
+    let id = Ulid::from_string(&id_str).map_err(|_| StorageError::InvalidRecord {
+        field: "id",
+        value: id_str,
+    })?;
+
+    let status_str: String = row.get(3)?;
+    let status = status_from_str(&status_str)?;
+    let duration_i64: i64 = row.get(5)?;
+    let duration_ms = u64::try_from(duration_i64).map_err(|_| StorageError::InvalidRecord {
+        field: "duration_ms",
+        value: duration_i64.to_string(),
+    })?;
+
+    Ok(ExecutionRecord {
+        id,
+        command: row.get(1)?,
+        cwd: row.get(2)?,
+        status,
+        exit_code: row.get(4)?,
+        duration_ms,
+        failure_excerpt: row.get(6)?,
+        started_at_ms: row.get(7)?,
+        finished_at_ms: row.get(8)?,
+    })
+}
+
+fn collect_decoded_rows<I>(rows: I) -> Result<Vec<ExecutionRecord>, StorageError>
+where
+    I: Iterator<Item = rusqlite::Result<Result<ExecutionRecord, StorageError>>>,
+{
+    let mut records = Vec::new();
+    for item in rows {
+        records.push(item??);
+    }
+    Ok(records)
+}

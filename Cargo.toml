@@ -14,6 +14,9 @@ authors = ["OumarouSandaSouley"]
 
 [workspace.dependencies]
 devnotify-core = { path = "crates/devnotify-core" }
+directories = "6.0"
 notify-rust = "4.19"
 rodio = { version = "0.23", default-features = false, features = ["playback"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 tauri-winrt-notification = "0.8"
+ulid = "3.0"
