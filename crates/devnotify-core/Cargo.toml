@@ -15,6 +15,12 @@ ulid.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 tauri-winrt-notification.workspace = true
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 notify-rust.workspace = true
