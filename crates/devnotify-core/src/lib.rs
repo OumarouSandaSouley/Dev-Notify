@@ -6,6 +6,12 @@
 
 use std::time::Duration;
 
+pub mod runner;
+
+pub use runner::{
+    run_command, CommandSpec, OutputSink, OutputStream, RunError, RunResult, StdStreamSink,
+};
+
 /// Crate version exposed for frontends and diagnostics.
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
