@@ -45,8 +45,8 @@ eval "$(devnotify init zsh)"
 devnotify init powershell
 devnotify init powershell --install
 
-# One session only
-Invoke-Expression (& devnotify init powershell)
+# One session only (the join is required: PowerShell returns the block as lines)
+Invoke-Expression ((& devnotify init powershell) -join "`n")
 ```
 
 Bare `devnotify init` starts an interactive wizard. It needs a terminal; in a
@@ -198,7 +198,7 @@ The block is delimited and safe to evaluate:
 
 Guarantees:
 
-- Pure ASCII, so PowerShell 5.1 `Invoke-Expression` and `eval` behave the same.
+- Pure ASCII, so the block survives PowerShell parsing and `eval` unchanged.
 - bash/zsh body uses only `case`, functions, `command`, and `${n-}` (safe under
   `set -u`). No arrays, no `${var,,}`, no bash-4-only syntax.
 - PowerShell resolves the real command with

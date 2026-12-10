@@ -152,6 +152,12 @@ devnotify init powershell --profile "C:\path\to\profile.ps1" --install
 eval "$(devnotify init zsh)"
 ```
 
+PowerShell needs the block joined into one string before evaluating it:
+
+```powershell
+Invoke-Expression ((& devnotify init powershell) -join "`n")
+```
+
 Bare `devnotify init` needs a terminal. Without one it exits `2` with guidance;
 pass a shell explicitly and add `--install` to install non-interactively.
 

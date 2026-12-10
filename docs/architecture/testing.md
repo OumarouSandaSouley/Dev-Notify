@@ -112,9 +112,10 @@ makes it the fastest way to verify notifications and chimes after a change.
 
 `init` print mode can be validated without touching a profile: on bash/zsh,
 `eval "$(cargo run -q -p devnotify-cli -- init bash)"` then call a wrapped
-command; on PowerShell, `Invoke-Expression (& devnotify init powershell)`. Use
-stub executables earlier on `PATH` to see whether a call was wrapped. Test
-`--install` only with `--profile <temp path>`.
+command; on PowerShell,
+`Invoke-Expression ((& devnotify init powershell) -join "`n")`. Use stub
+executables earlier on `PATH` to see whether a call was wrapped. Test `--install`
+only with `--profile <temp path>`.
 
 ## Adding tests
 
