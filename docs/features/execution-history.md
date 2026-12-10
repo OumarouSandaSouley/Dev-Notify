@@ -1,0 +1,123 @@
+---
+title: Execution history
+status: implemented
+surface: cli+library
+source:
+  - crates/devnotify-core/src/storage.rs
+  - crates/devnotify-cli/src/main.rs
+tests:
+  - crates/devnotify-core/tests/storage.rs
+  - crates/devnotify-cli/tests/cli.rs
+related:
+  - OUM-15
+  - OUM-19
+last_updated: 2026-12-10
+---
+
+# Execution history
+
+## Purpose
+
+Keep a durable local record of wrapped runs so you can review what ran, how long
+it took, and whether it failed.
+
+## Storage
+
+- Embedded SQLite via `rusqlite` with the `bundled` feature.
+- One table, `executions`, schema version `1` in `PRAGMA user_version`.
+- WAL journal mode, `synchronous = NORMAL`, `busy_timeout = 5000 ms`,
+  `foreign_keys = ON`.
+- Primary key is a 26-character ULID generated at insert time.
+- Timestamps are Unix epoch milliseconds in UTC.
+
+### Schema
+
+```sql
+CREATE TABLE executions (
+    id              TEXT PRIMARY KEY NOT NULL,   -- ULID
+    command         TEXT NOT NULL,               -- argv joined by spaces
+    cwd             TEXT NOT NULL,
+    status          TEXT NOT NULL CHECK (status IN ('succeeded', 'failed')),
+    exit_code       INTEGER NOT NULL,
+    duration_ms     INTEGER NOT NULL,
+    failure_excerpt TEXT,                        -- only for failures
+    started_at_ms   INTEGER NOT NULL,
+    finished_at_ms  INTEGER NOT NULL
+);
+
+CREATE INDEX idx_executions_started_at
+    ON executions (started_at_ms DESC, id DESC);
+
+CREATE INDEX idx_executions_command_started_at
+    ON executions (command, started_at_ms DESC, id DESC);
+```
+
+## Location
+
+`HistoryStore::default_db_path()` resolves:
+
+1. `DEVNOTIFY_HISTORY_DB` when set and non-empty (exact file path).
+2. Otherwise the OS local data dir from `directories::ProjectDirs` plus
+   `history.db`.
+
+The parent directory is created automatically.
+
+## Write path
+
+The CLI records a run only after `run_command` returns `Ok`:
+
+- Command label (argv joined by spaces).
+- Current working directory.
+- Status and exit code.
+- Monotonic duration in milliseconds.
+- Failure excerpt, if any.
+- Wall-clock start and finish times.
+
+Write failures print `devnotify: warning: failed to save history: …` and do not
+change the command exit code. A run that fails to spawn is not recorded.
+
+## Read path
+
+| Method | Result |
+|---|---|
+| `list_recent(limit)` | Newest first by `started_at_ms DESC, id DESC` |
+| `last_failed()` | Most recent row with `status = 'failed'` |
+| `recent_for_command(command, limit)` | Exact command match, newest first |
+
+Only `list_recent` is reachable from the CLI, through `devnotify history`.
+
+## Queries and paging
+
+- `history` defaults to 20 rows; `--limit` changes the count.
+- There is no offset, cursor, date filter, status filter, or text search.
+- There is no delete, prune, export, or retention policy. The database grows
+  until the user removes it.
+- The full failure excerpt is stored but not displayed by `history`.
+
+## Concurrency
+
+- Each process opens its own connection.
+- WAL allows concurrent readers with one writer.
+- A 5-second busy timeout absorbs short write contention.
+- Inserts are single statements; there is no batch or transaction API.
+
+## Migration
+
+`migrate` runs inside a transaction and sets `user_version` to the current
+schema version. Existing versions `>= 1` are left untouched. Adding a schema
+change requires a new version branch and a test that reopens an old file.
+
+## Limitations
+
+- No encryption or redaction. The command string and failure excerpt are stored
+  verbatim.
+- No maximum database size.
+- `cwd` is captured with `to_string_lossy`, so non-UTF-8 paths are lossy.
+- No query for success/failure counts or aggregate durations, even though the
+  data supports it.
+
+## Related docs
+
+- [Storage module](../modules/core/storage.md)
+- [CLI surface](cli.md)
+- [Failure excerpt](failure-excerpt.md)

@@ -6,9 +6,8 @@
 
 **Get notified when long-running commands finish.** Prefix any command with `devnotify` — keep working, get pinged when it's done.
 
-[![npm](https://img.shields.io/npm/v/@oumarou_sanda_souley/devnotify.svg?style=flat-square)](https://www.npmjs.com/package/@oumarou_sanda_souley/devnotify)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
-[![node](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg?style=flat-square)](#requirements)
+[![rust](https://img.shields.io/badge/rust-stable-orange.svg?style=flat-square)](https://rustup.rs/)
 
 </div>
 
@@ -16,51 +15,59 @@
 
 ## Why
 
-Builds, tests, installs and Docker builds take time. Instead of staring at the terminal, wrap the command with `devnotify`. It streams stdout/stderr exactly like a normal run, then fires a desktop and/or sound notification when the process exits — with a different title and sound for success vs failure.
+Builds, tests, installs and Docker builds take time. Instead of staring at the terminal, wrap the command with `devnotify`. It forwards output live, then shows a desktop notification and plays a short chime when the process exits — with different titles and sounds for success and failure.
 
 ## Features
 
-- **Transparent wrapping** — stdout, stderr and stdin are inherited; colors and interactivity stay intact
-- **Desktop notifications** — native toasts on macOS, Linux and Windows
-- **Sound notifications** — success / failure sounds, independent from the desktop toast
+- **Live output forwarding** — stdout and stderr stream through as they are produced, and stdin is inherited so interactive prompts still work
+- **Desktop notifications** — native toasts on Windows, macOS and Linux
+- **Sound alerts** — distinct synthesized chimes for success and failure, independent from the toast
 - **Success vs failure** — based on the exit code (`0` = success, anything else = failure)
-- **Duration threshold** — skip notifications for commands that finish under a minimum duration (default: 5s)
-- **Config file + CLI flags** — defaults < config file < flags
+- **Failure excerpt** — the last 30 clean output lines are kept; the most relevant line appears in the failure notification
+- **Execution history** — every completed run is saved to embedded SQLite and listed with `devnotify history`
+- **Noise controls** — opt into suppressing quick successes or alerts while the terminal is focused
 - **Exit code passthrough** — scripts and CI keep working as before
-- **Cloud history** — optional `--remote` posts the result to your dashboard (GitHub login, one API key per machine)
 
 ## Requirements
 
-- Node.js **18+**
-- A desktop environment that can show notifications (Windows Toast, macOS Notification Center, or `notify-send` on Linux)
+- A recent stable Rust toolchain (the workspace uses edition 2021)
+- A desktop environment that can show notifications (Windows Toast, macOS Notification Center, or a Linux notification daemon)
+- An audio output device for chimes (optional; failures are non-fatal)
 
 ## Install
 
-```bash
-npm install -g @oumarou_sanda_souley/devnotify
-```
-
-Or run without installing:
+From a clone of the repository:
 
 ```bash
-npx @oumarou_sanda_souley/devnotify npm run build
+cargo install --path crates/devnotify-cli
 ```
 
-The CLI command remains `devnotify` after a global install.
+Or build a release binary without installing:
+
+```bash
+cargo build --release -p devnotify-cli
+# binary: target/release/devnotify  (devnotify.exe on Windows)
+```
+
+Run without installing:
+
+```bash
+cargo run -p devnotify-cli -- --help
+```
 
 ## Quick start
 
 ```bash
-devnotify npm run build
+devnotify cargo build
 devnotify npm test
-devnotify docker compose up --build
 devnotify npm install
+devnotify docker compose up --build
 ```
 
-On Windows, register the Start Menu shortcut once so notifications show the **devnotify** name and logo instead of `SnoreToast`:
+Then check what ran:
 
 ```bash
-devnotify --install-shortcut
+devnotify history
 ```
 
 ## Usage
@@ -68,165 +75,107 @@ devnotify --install-shortcut
 ```text
 devnotify [options] <command...>
 devnotify [options] -- <command...>
+devnotify history [--limit <n>]
 ```
 
-Use `--` to clearly separate `devnotify` flags from the wrapped command (recommended when the command has its own flags):
+Use `--` to clearly separate `devnotify` flags from the wrapped command:
 
 ```bash
-devnotify --min-duration 10 -- npm test -- --watch=false
-devnotify --no-sound -- docker compose up --build
+devnotify --no-sound -- cargo build --release
+devnotify --min-duration 10 --suppress-quick-success -- npm test
+```
+
+Flags are only parsed **before** the command. Everything after the first command token is passed to the child, including things that look like `devnotify` flags:
+
+```bash
+devnotify cargo test --release   # --release goes to cargo
 ```
 
 ### Options
 
 | Flag | Description |
 |------|-------------|
-| `--sound` / `--no-sound` | Enable or disable sound notification |
-| `--desktop` / `--no-desktop` | Enable or disable desktop notification |
-| `--min-duration <seconds>` | Only notify if the command ran at least this long (default: `5`) |
-| `-c, --config <path>` | Use a specific config file |
-| `--remote` / `--no-remote` | Send the finished command to your dashboard. Off unless you set it |
-| `--api-url <url>` | API base URL (default: `https://devnotify.app`, or the URL saved at login) |
-| `--install-shortcut` | Windows only: register the Start Menu shortcut used for notification branding |
-| `-h, --help` | Show help |
-| `-V, --version` | Show version |
+| `--sound` / `--no-sound` | Enable or disable the completion chime (default: on) |
+| `--desktop` / `--no-desktop` | Enable or disable the desktop toast (default: on) |
+| `--suppress-quick-success` / `--no-suppress-quick-success` | Suppress alerts for successful runs shorter than `--min-duration` (default: off) |
+| `--suppress-when-focused` / `--no-suppress-when-focused` | Suppress alerts when the terminal is focused (default: off) |
+| `--min-duration <seconds>` | Quick-success threshold (default: `3`) |
+| `-h`, `--help` | Show help |
+| `-V`, `--version` | Show version |
 
-Account commands (not wrapped commands — use `devnotify -- login` if you need to run a program named `login`):
+`--min-duration` only affects the quick-success rule. It does **not** gate notifications generally.
 
-| Command | Description |
-|---------|-------------|
-| `devnotify login [--api-url <url>]` | Open the browser, sign in with GitHub, and store a machine API key in `~/.devnotify/credentials.json` |
-| `devnotify logout` | Delete the saved credentials |
-| `devnotify whoami` | Print the GitHub login and key name for the current API key |
+### History
 
-CLI flags always override values from the config file.
-
-## Configuration
-
-Optional JSON config. First file found wins, searched in the current directory then the home directory:
-
-1. `.devnotifyrc`
-2. `.devnotifyrc.json`
-3. `devnotify.config.json`
-
-Example:
-
-```json
-{
-  "desktop": true,
-  "sound": true,
-  "minDuration": 5,
-  "successTitle": "Command succeeded",
-  "failureTitle": "Command failed",
-  "remote": false,
-  "apiUrl": "https://devnotify.app"
-}
+```bash
+devnotify history
+devnotify history --limit 5
 ```
 
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `desktop` | `boolean` | `true` | Show a desktop notification |
-| `sound` | `boolean` | `true` | Play a success / failure sound |
-| `minDuration` | `number` | `5` | Minimum runtime in seconds before notifying |
-| `successTitle` | `string` | `"Command succeeded"` | Desktop notification title on success |
-| `failureTitle` | `string` | `"Command failed"` | Desktop notification title on failure |
-| `remote` | `boolean` | `false` | POST the result to the dashboard when the command is long enough to notify |
-| `apiUrl` | `string` | `"https://devnotify.app"` | Dashboard API base URL |
+Output is newest first:
 
-Priority: **built-in defaults** < **config file** < **CLI flags**.
+```text
+[OK  ]    1.4s  exit=0    cargo build
+[FAIL]    3.8s  exit=101  cargo test
+```
+
+The SQLite file lives in the platform's local data directory for `devnotify` (for example `%LOCALAPPDATA%\devnotify\devnotify\data\history.db` on Windows or `~/.local/share/devnotify/history.db` on Linux). Override it with `DEVNOTIFY_HISTORY_DB`.
 
 ## Behavior
 
 | Topic | Detail |
 |-------|--------|
-| I/O | The wrapped command keeps colors and interactivity (`stdio: inherit`) |
-| Exit code | `devnotify` exits with the same code as the wrapped command |
-| Duration | Commands shorter than `minDuration` do not trigger notifications |
-| Success / failure | Exit `0` → success title + sound; anything else → failure title + sound |
-| Remote | With `--remote` (or `remote: true`), the same duration threshold gates a POST to the dashboard. A network failure prints a warning and does not change the exit code |
-| Signals | `SIGINT` / `SIGTERM` are forwarded to the child process |
+| stdin | Inherited by the child |
+| stdout / stderr | Piped by devnotify, forwarded live and flushed per chunk |
+| Exit code | Same as the wrapped command (`n` for `n <= 255`, otherwise `1`) |
+| Duration | Monotonic wall time from spawn to exit |
+| Success / failure | Exit `0` → success title and chime; anything else → failure |
+| Quick-success rule | Strictly shorter than `--min-duration`; successful runs only; off by default |
+| Focus rule | Suppresses when the hosting terminal is focused; off by default |
+| Alerts | Delivery failures print a warning and never change the exit code |
+| History | Write failures print a warning and never change the exit code |
+
+Because stdout and stderr are pipes, wrapped commands do not see a TTY on those streams. Colors and progress bars that require a TTY may be disabled or missing, and `docker run -it` will fail. See [Limitations](#limitations).
+
+### What the notification says
+
+| Part | Success | Failure |
+|------|---------|---------|
+| Title | `Command succeeded` | `Command failed` |
+| Subtitle | `Finished in 1.4s` | `Failed in 3.8s (exit 101)` |
+| Body | Command | Command plus the last non-empty error line |
+| Image | Success icon | Failure icon |
+
+Titles are not configurable from the CLI yet.
 
 ## Platform notes
 
-Desktop notifications use [node-notifier](https://github.com/mikaelbr/node-notifier). Bundled WAV sounds are played when possible; if playback fails, the notifier’s native sound is used as a fallback. Behavior can vary slightly per OS.
+### Windows
 
-The logo appears as the notification image on Windows and Linux. On macOS the small app icon is always the initiator’s (Terminal), so the logo is attached as the content image instead.
+Notifications use Windows Toast through `tauri-winrt-notification`. Without a registered shortcut, Windows labels the toast with the PowerShell identity. To use the `devnotify` name and icon, create the Start Menu shortcut with the app ID `dev.devnotify.cli`:
 
-### Windows branding
-
-Windows takes the app name and the small header icon from a registered [AppUserModelID](https://learn.microsoft.com/en-us/windows/win32/shell/appids), not from the notification payload. Without one, toasts are labelled `SnoreToast`.
-
-```bash
-devnotify --install-shortcut
+```powershell
+.\assets\install-shortcut.ps1 `
+  -ShortcutPath "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\devnotify.lnk" `
+  -TargetPath (Get-Command devnotify).Source `
+  -IconPath "$PWD\assets\icon.ico" `
+  -AppId dev.devnotify.cli
 ```
 
-This creates `devnotify.lnk` in your Start Menu with the `dev.devnotify.cli` app ID. Delete that shortcut to undo it. Until it exists, `devnotify` omits the app ID — Windows silently drops notifications that reference an unregistered one.
+Run it from the repository root. There is no `--install-shortcut` flag yet; delete the shortcut to undo it.
 
-## Cloud
+### macOS and Linux
 
-The dashboard is a separate Next.js app, sibling of this repository (`../web`). It stores runs in Postgres (Neon in production) and signs users in with GitHub. This CLI folder stays a standalone package. Remote posting is off until you opt in with `--remote`.
+Notifications use the system notification API through `notify-rust`. On Linux this requires a running notification daemon; on headless or remote sessions notifications may not appear. Focus detection on Linux relies on X11 (`xprop`); Wayland and headless sessions fall back to “unknown”, which does not suppress alerts.
 
-### One-time server setup
+## Limitations
 
-1. Create a Postgres database and copy its connection string.
-2. Create a GitHub OAuth App. Authorization callback URL:
-
-```text
-{APP_URL}/api/auth/callback/github
-```
-
-For local development that is `http://localhost:3000/api/auth/callback/github`.
-
-3. In the sibling `web` folder, copy `.env.example` to `.env.local`:
-
-| Variable | Purpose |
-|----------|---------|
-| `DATABASE_URL` | Postgres connection string (Neon, or local Postgres) |
-| `BETTER_AUTH_SECRET` | Random secret, `openssl rand -base64 32` |
-| `BETTER_AUTH_URL` | Public origin, `http://localhost:3000` locally. On Vercel Production set the real domain; leave it unset on Preview |
-| `GITHUB_CLIENT_ID` | GitHub OAuth client id |
-| `GITHUB_CLIENT_SECRET` | GitHub OAuth client secret |
-| `RESEND_API_KEY` | Resend API key used to email finished commands. If unset, runs are stored and no email is sent |
-| `RESEND_FROM` | From address on a domain verified in Resend, for example `Devnotify <notify@example.com>` |
-
-4. Apply the schema and start the app from that folder. On Vercel, the project root is the `web` folder itself.
-
-```bash
-cd ../web
-npm install
-npm run db:push
-npm run dev
-```
-
-### Link a machine
-
-```bash
-devnotify login
-devnotify whoami
-devnotify logout
-```
-
-`login` opens the browser. After GitHub sign-in, confirm **Link this machine**. The CLI stores the API key in `~/.devnotify/credentials.json` (mode `0600` where the OS allows it). The raw key is not shown again.
-
-Create or revoke more keys on the **Keys** page. A revoked key can no longer post events. For CI, skip login and set:
-
-```bash
-export DEVNOTIFY_API_KEY=dn_...
-export DEVNOTIFY_API_URL=https://devnotify.app
-```
-
-Those two variables override the credentials file. URL priority for a request is `--api-url`, then `DEVNOTIFY_API_URL`, then `apiUrl` in the config file, then the URL saved at login, then `https://devnotify.app`.
-
-### Send a result
-
-```bash
-devnotify --remote -- npm test
-devnotify --api-url http://localhost:3000 --remote --min-duration 0 -- echo hello
-```
-
-The dashboard records the command (truncated, with obvious tokens redacted), exit code, duration, hostname, working directory, and the key's name. Commands shorter than `minDuration` are not sent. The account is limited to 120 events per hour per key.
-
-Email is off until you turn it on under **Settings**. Choose all remote runs, or failures only. The GitHub address on the account always receives the message, and you can add other addresses there. `--remote` is still the only trigger: nothing is emailed for a purely local notification.
+- **No config file yet.** Alert settings are per-invocation flags. A persistent config file is planned.
+- **No TTY passthrough.** Piped stdout/stderr can break TTY-only tools and change color/progress output.
+- **No cloud sync or login.** Runs stay local; there are no accounts, API keys, or remote posting.
+- **No retention policy.** History grows until the database file is removed.
+- **Progress estimates are not exposed.** The core library can compute baselines and slowdowns, but the CLI does not use them.
+- **No shell wrappers yet.** Every command must be prefixed with `devnotify`.
 
 ## Local development
 
@@ -249,16 +198,30 @@ Useful commands:
 | `cargo test --workspace` | Run unit and integration tests across the workspace |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Run Clippy lints across all workspace targets |
 | `cargo fmt --check` | Verify Rust formatting |
+| `cargo run -p devnotify-core --example preview_alert -- success` | Preview the success toast and chime |
+| `cargo run -p devnotify-core --example preview_alert -- failure` | Preview the failure toast and chime |
 
 ## Project layout
 
 ```text
 dev-notify/
-├── assets/                     # logo, sounds, Windows shortcut installer
+├── assets/                     # icons, sound files, Windows shortcut helper
 ├── crates/
 │   ├── devnotify-core/         # reusable core library crate
-│   └── devnotify-cli/          # lightweight `devnotify` binary crate
-├── Cargo.toml                  # Cargo workspace manifest
+│   │   ├── src/
+│   │   │   ├── audio.rs        # synthesized chimes
+│   │   │   ├── estimate.rs     # duration baselines and progress
+│   │   │   ├── excerpt.rs      # failure line ring buffer
+│   │   │   ├── focus.rs        # terminal focus detection
+│   │   │   ├── notify.rs       # notification payload and delivery
+│   │   │   ├── rules.rs        # alert suppression policy
+│   │   │   ├── runner.rs       # child process execution
+│   │   │   └── storage.rs      # SQLite history
+│   │   └── tests/
+│   └── devnotify-cli/          # `devnotify` binary crate
+│       ├── src/main.rs
+│       └── tests/
+├── Cargo.toml                  # workspace manifest
 └── README.md
 ```
 

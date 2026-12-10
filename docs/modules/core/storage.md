@@ -1,0 +1,114 @@
+---
+title: devnotify-core::storage
+status: implemented
+crate: devnotify-core
+module: storage
+source:
+  - crates/devnotify-core/src/storage.rs
+tests:
+  - crates/devnotify-core/tests/storage.rs
+related:
+  - OUM-15
+  - OUM-19
+last_updated: 2026-12-10
+---
+
+# devnotify-core::storage
+
+## Responsibility
+
+Owns the embedded SQLite history: schema, pragmas, migrations, inserts, and
+queries. It does not format output for the CLI and does not decide what to store;
+the caller supplies `NewExecution`.
+
+## Public API
+
+| Item | Kind | Contract |
+|---|---|---|
+| `StorageError` | enum | `DataDirUnavailable`, `CreateDir`, `Sqlite`, `InvalidRecord` |
+| `NewExecution` | struct | Insert payload |
+| `NewExecution::from_run_result` | fn | Builds payload from `RunResult` + wall-clock times |
+| `ExecutionRecord` | struct | Decoded row |
+| `HistoryStore` | struct | Owns one `rusqlite::Connection` |
+| `HistoryStore::default_db_path` | fn | `DEVNOTIFY_HISTORY_DB` or OS data dir + `history.db` |
+| `HistoryStore::open_default` | fn | Opens the default path |
+| `HistoryStore::open` | fn | Opens/creates a store at a path |
+| `HistoryStore::path` | fn | Returns the opened file path |
+| `HistoryStore::journal_mode` | fn | Queries the active journal mode |
+| `record_execution` | fn | Inserts and returns the decoded record |
+| `list_recent` | fn | Newest first, limited |
+| `last_failed` | fn | Most recent failed row |
+| `recent_for_command` | fn | Exact command match, newest first |
+| `system_time_to_unix_ms` | fn | UTC epoch milliseconds; pre-epoch is negative |
+
+## Pragmas
+
+Applied on every open:
+
+```text
+journal_mode = WAL
+synchronous  = NORMAL
+busy_timeout = 5000
+foreign_keys = ON
+```
+
+`journal_mode` is verified by integration tests.
+
+## Schema and migration
+
+- Version constant: `SCHEMA_VERSION = 1`.
+- `migrate` reads `PRAGMA user_version`; `>= 1` is a no-op.
+- Version `< 1` creates the table and both indexes inside a transaction.
+- The transaction also sets `user_version = 1`.
+
+Schema details are in [Execution history](../../features/execution-history.md).
+
+## Behavior
+
+- IDs are ULIDs generated per insert; lexicographic order matches time order.
+- `duration_ms` is converted to `i64` with saturation.
+- `status` is stored as `succeeded` / `failed` and validated by a `CHECK`.
+- Decoding rejects unknown status strings and unparsable ULIDs with
+  `InvalidRecord`.
+- `list_recent` orders by `started_at_ms DESC, id DESC`.
+- `open` creates the parent directory when it is non-empty.
+- Each store holds one connection; the struct is not `Clone`.
+
+## Errors
+
+| Variant | Meaning |
+|---|---|
+| `DataDirUnavailable` | `ProjectDirs` returned `None` |
+| `CreateDir { path, source }` | Parent directory creation failed |
+| `Sqlite(rusqlite::Error)` | Any SQLite failure |
+| `InvalidRecord { field, value }` | Stored value failed domain parsing |
+
+`StorageError` implements `Display` and `std::error::Error` with sources where
+available.
+
+## Tests
+
+Integration only (`tests/storage.rs`):
+
+- WAL mode and persistence across reopen.
+- Two records survive with correct fields and ordering.
+- `last_failed` picks the newest failure.
+- `recent_for_command` filters exactly and orders newest first.
+- `list_recent` honors the limit.
+- `NewExecution::from_run_result` maps fields and timestamps.
+- Default path ends with `history.db`.
+
+## Limitations
+
+- No schema version upgrade beyond `1`.
+- No retention, pruning, or vacuum helper.
+- No transaction/batch insert API.
+- No encryption or redaction.
+- No pagination beyond `limit`.
+- `cwd` is stored lossily.
+
+## Related docs
+
+- [Execution history feature](../../features/execution-history.md)
+- [Estimate module](estimate.md)
+- [Runner module](runner.md)

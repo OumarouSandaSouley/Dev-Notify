@@ -53,11 +53,13 @@ Please do not include AI / tool co-author trailers in commit messages unless the
 
 Include:
 
-- OS (Windows / macOS / Linux) and Node version
+- OS (Windows / macOS / Linux)
+- Rust version (`rustc --version`) and devnotify version (`devnotify --version`)
 - Exact command you ran
 - Expected vs actual behavior
-- Whether desktop and/or sound notifications were enabled
-- On Windows: whether `devnotify --install-shortcut` was run
+- Which flags you used (`--no-desktop`, `--no-sound`, suppression flags)
+- Whether `devnotify history` shows the run
+- On Windows: whether the Start Menu shortcut for `dev.devnotify.cli` exists
 
 ## License
 
