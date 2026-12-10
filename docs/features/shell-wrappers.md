@@ -153,10 +153,12 @@ wrap = [
 ```
 
 When at least one `--wrap` is given, the config file is not consulted and the
-`--wrap` values become the entire rule set.
+`--wrap` values become the entire rule set. A single `--wrap` value may also
+contain a comma-separated list.
 
 ```bash
 devnotify init bash --wrap "npm install" --wrap "make *" --install
+devnotify init bash --wrap "npm install, cargo build, make *" --install
 ```
 
 ## Bypass

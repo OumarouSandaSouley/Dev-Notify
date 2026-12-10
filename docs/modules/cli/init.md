@@ -64,7 +64,7 @@ devnotify init [<shell>] [--install|--yes] [--profile <path>] [--wrap <rule>]...
 - `-h`/`--help` returns `InitRequest::Help`.
 - `--install` and `--yes` are equivalent: install instead of print.
 - `--profile` and `--wrap` consume the next argument; a missing value is a usage
-  error.
+  error. A `--wrap` value may be a comma-separated list, and `--wrap` may repeat.
 - The first non-option token is the shell; a second one is rejected.
 - Unknown `-…` options are rejected.
 - `bare` is `true` only when no arguments were supplied. Bare mode is the wizard.

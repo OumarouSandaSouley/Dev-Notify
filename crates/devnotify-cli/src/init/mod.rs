@@ -153,7 +153,7 @@ pub fn format_help() -> String {
          devnotify init <shell>                      Print the wrapper script\n  \
          devnotify init <shell> --install            Install into the shell profile\n  \
          devnotify init <shell> --profile <path>     Install into a specific file\n  \
-         devnotify init <shell> --wrap '<rule>' ...  Replace the rule set\n\n\
+         devnotify init <shell> --wrap '<r1,r2>'     Replace the rule set\n\n\
          Shells: {SUPPORTED_SHELLS}\n\n\
          Rules are argv prefixes ('npm install' also wraps 'npm install express').\n\
          A trailing '*' is accepted as an explicit 'any arguments after' marker.\n\n\
@@ -263,7 +263,13 @@ fn execute(
 
 fn resolve_rules(options: &InitOptions) -> Result<(RuleSet, Option<PathBuf>), InitError> {
     if !options.wrap.is_empty() {
-        let rules = RuleSet::from_strs(&options.wrap)
+        let entries: Vec<&str> = options
+            .wrap
+            .iter()
+            .flat_map(|entry| entry.split(','))
+            .map(str::trim)
+            .collect();
+        let rules = RuleSet::from_strs(entries)
             .map_err(|error| InitError::Usage(format!("invalid --wrap rule: {error}")))?;
         return Ok((rules, None));
     }
@@ -544,5 +550,17 @@ mod tests {
         assert_eq!(path, None);
         assert_eq!(rules.rules().len(), 1);
         assert_eq!(rules.rules()[0].to_string(), "npm install");
+    }
+
+    #[test]
+    fn wrap_accepts_comma_separated_lists() {
+        let options = InitOptions {
+            wrap: vec!["npm install, cargo build".to_owned(), "make *".to_owned()],
+            ..InitOptions::default()
+        };
+        let (rules, path) = resolve_rules(&options).expect("resolve");
+        assert_eq!(path, None);
+        let rendered: Vec<String> = rules.rules().iter().map(ToString::to_string).collect();
+        assert_eq!(rendered, ["cargo build", "make", "npm install"]);
     }
 }

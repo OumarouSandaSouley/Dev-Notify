@@ -195,8 +195,10 @@ wrap = ["npm install", "cargo build", "docker compose up", "make *"]
 - A missing file means built-in defaults.
 - `wrap` replaces the defaults; `wrap = []` wraps nothing.
 - `DEVNOTIFY_CONFIG` points at a different file.
-- `--wrap` on the command line replaces the whole rule set:
-  `devnotify init bash --wrap "npm install" --wrap "make *" --install`.
+- `--wrap` on the command line replaces the whole rule set. Repeat it, or pass a
+  comma-separated list:
+  `devnotify init bash --wrap "npm install" --wrap "make *" --install` or
+  `devnotify init bash --wrap "npm install, make *" --install`.
 
 Rules are baked into the generated block, so edit the file and re-run
 `devnotify init <shell> --install` to apply changes.

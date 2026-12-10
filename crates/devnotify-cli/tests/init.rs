@@ -153,10 +153,22 @@ fn init_wrap_flag_replaces_config_file() {
         "version = 1\nwrap = [\"pnpm dlx\"]\n",
     );
 
-    let output = run(&dir, &["init", "bash", "--wrap", "go build"]);
+    let output = run(
+        &dir,
+        &[
+            "init",
+            "bash",
+            "--wrap",
+            "go build,bun install",
+            "--wrap",
+            "deno task",
+        ],
+    );
     assert!(output.status.success(), "stderr: {}", stderr(&output));
     let text = stdout(&output);
     assert!(text.contains("command devnotify go"));
+    assert!(text.contains("command devnotify bun"));
+    assert!(text.contains("command devnotify deno"));
     assert!(!text.contains("command devnotify pnpm"));
 }
 

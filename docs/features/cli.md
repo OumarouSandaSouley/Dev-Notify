@@ -109,7 +109,8 @@ devnotify init [<shell>] [--install|--yes] [--profile <path>] [--wrap <rule>]...
   else. It is safe to eval.
 - `--install` (or `--yes`) edits the shell profile instead of printing.
 - `--profile <path>` overrides the target profile (both modes).
-- `--wrap <rule>` is repeatable and replaces the whole rule set.
+- `--wrap <rule>` is repeatable and replaces the whole rule set. One value may
+  contain a comma-separated list of rules.
 - `init --help` prints init-specific help and exits `0`.
 - Unknown shells, unknown init options, invalid rules, and invalid config files
   exit `2`; profile I/O failures exit `1`.
