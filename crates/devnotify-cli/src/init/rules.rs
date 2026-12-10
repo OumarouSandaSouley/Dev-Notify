@@ -11,6 +11,10 @@ use std::fmt;
 pub const MAX_RULE_TOKENS: usize = 8;
 
 /// Flags that are always passed through to the real command.
+///
+/// Generated scripts encode the same flags. [`RuleSet::matches`] is the tested
+/// in-process contract and is not called while installing.
+#[cfg_attr(not(test), allow(dead_code))]
 pub const PASSTHROUGH_FLAGS: [&str; 4] = ["-h", "--help", "-v", "--version"];
 
 /// Error raised while parsing a rule string.
@@ -233,7 +237,10 @@ impl RuleSet {
     ///
     /// Passthrough is checked on the first argument after the command, so
     /// `npm --help` never wraps while `npm install --help` still does.
+    /// Generated scripts encode this themselves; the method stays as the
+    /// tested in-process contract.
     #[must_use]
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn matches(&self, argv: &[String]) -> bool {
         if argv.is_empty() {
             return false;

@@ -19,7 +19,7 @@ use std::process::{Command, ExitCode};
 pub use rules::RuleSet;
 
 /// Shells accepted by `devnotify init <shell>`.
-pub const SUPPORTED_SHELLS: &str = "bash, zsh, powershell, pwsh";
+pub const SUPPORTED_SHELLS: &str = "bash, zsh, powershell, pwsh, cmd";
 
 /// Target shell for wrapper generation and installation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +32,8 @@ pub enum Shell {
     Bash,
     /// Z shell.
     Zsh,
+    /// Windows Command Prompt (`cmd.exe`).
+    Cmd,
 }
 
 impl Shell {
@@ -43,6 +45,7 @@ impl Shell {
             "pwsh" | "pwsh.exe" => Some(Self::Pwsh),
             "bash" | "bash.exe" => Some(Self::Bash),
             "zsh" => Some(Self::Zsh),
+            "cmd" | "cmd.exe" => Some(Self::Cmd),
             _ => None,
         }
     }
@@ -54,6 +57,7 @@ impl Shell {
             Self::Powershell | Self::Pwsh => "powershell",
             Self::Bash => "bash",
             Self::Zsh => "zsh",
+            Self::Cmd => "cmd",
         }
     }
 
@@ -63,6 +67,7 @@ impl Shell {
             Self::Powershell | Self::Pwsh => powershell_profile(self),
             Self::Bash => posix_profile(".bashrc", false),
             Self::Zsh => posix_profile(".zshrc", true),
+            Self::Cmd => cmd_autorun_path(),
         }
     }
 }
@@ -192,6 +197,11 @@ fn execute(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<ExitCode, InitError> {
+    if options.bare {
+        let detected = options.shell.or_else(detect_shell);
+        return wizard::run(detected, &options, interactive, out, err);
+    }
+
     let shell = match options.shell.or_else(detect_shell) {
         Some(shell) => shell,
         None => {
@@ -200,10 +210,6 @@ fn execute(
             )));
         }
     };
-
-    if options.bare {
-        return wizard::run(shell, &options, interactive, out, err);
-    }
 
     let (rules, config_path) = resolve_rules(&options)?;
 
@@ -275,6 +281,30 @@ fn resolve_rules(options: &InitOptions) -> Result<(RuleSet, Option<PathBuf>), In
     }
 
     config::load_rules()
+}
+
+/// `true` when this machine can run `shell`.
+pub(super) fn shell_is_available(shell: Shell) -> bool {
+    match shell {
+        Shell::Bash => command_on_path("bash") || env_shell_contains("bash"),
+        Shell::Zsh => command_on_path("zsh") || env_shell_contains("zsh"),
+        Shell::Powershell => command_on_path("powershell"),
+        Shell::Pwsh => command_on_path("pwsh"),
+        Shell::Cmd => cfg!(windows) && (command_on_path("cmd") || env::var_os("ComSpec").is_some()),
+    }
+}
+
+fn command_on_path(name: &str) -> bool {
+    find_on_path(name).is_some()
+}
+
+fn env_shell_contains(needle: &str) -> bool {
+    env::var_os("SHELL").is_some_and(|value| {
+        Path::new(&value)
+            .file_name()
+            .map(|name| name.to_string_lossy().to_ascii_lowercase().contains(needle))
+            .unwrap_or(false)
+    })
 }
 
 fn detect_shell() -> Option<Shell> {
@@ -356,6 +386,23 @@ fn fallback_powershell_profile(pwsh: bool) -> Result<PathBuf, InitError> {
             "PowerShell was not found; use 'pwsh' or pass --profile <path>".to_owned(),
         ))
     }
+}
+
+fn cmd_autorun_path() -> Result<PathBuf, InitError> {
+    if !cfg!(windows) {
+        return Err(InitError::Usage(
+            "Command Prompt (cmd) is only supported on Windows".to_owned(),
+        ));
+    }
+    let config = config::config_path().ok_or_else(|| {
+        InitError::Usage(
+            "could not resolve %APPDATA%; Command Prompt setup needs that folder".to_owned(),
+        )
+    })?;
+    let dir = config.parent().ok_or_else(|| {
+        InitError::Usage("could not resolve the devnotify config folder".to_owned())
+    })?;
+    Ok(dir.join("cmd-autorun.cmd"))
 }
 
 fn posix_profile(file_name: &str, use_zdotdir: bool) -> Result<PathBuf, InitError> {
@@ -537,6 +584,7 @@ mod tests {
         assert_eq!(Shell::parse("pwsh"), Some(Shell::Pwsh));
         assert_eq!(Shell::parse("BASH"), Some(Shell::Bash));
         assert_eq!(Shell::parse("zsh"), Some(Shell::Zsh));
+        assert_eq!(Shell::parse("cmd.exe"), Some(Shell::Cmd));
         assert_eq!(Shell::parse("fish"), None);
     }
 

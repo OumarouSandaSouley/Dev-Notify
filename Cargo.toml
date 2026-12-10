@@ -14,6 +14,7 @@ authors = ["OumarouSandaSouley"]
 
 [workspace.dependencies]
 devnotify-core = { path = "crates/devnotify-core" }
+dialoguer = { version = "0.11", default-features = false }
 directories = "6.0"
 notify-rust = "4.19"
 rodio = { version = "0.23", default-features = false, features = ["playback"] }

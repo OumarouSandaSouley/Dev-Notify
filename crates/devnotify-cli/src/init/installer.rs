@@ -16,6 +16,20 @@ use super::{scripts, InitError, Shell};
 pub const START_MARKER: &str = "# >>> devnotify >>>";
 /// Closing line of the managed block.
 pub const END_MARKER: &str = "# <<< devnotify <<<";
+/// Opening line of the Command Prompt block. `rem` keeps `cmd.exe` from running it.
+pub const CMD_START_MARKER: &str = "rem >>> devnotify >>>";
+/// Closing line of the Command Prompt block.
+pub const CMD_END_MARKER: &str = "rem <<< devnotify <<<";
+/// Hook script written next to the Command Prompt AutoRun file.
+pub const CMD_HOOK_FILE: &str = "cmd-hook.cmd";
+
+/// Marker pair embedded in the block for `shell`.
+pub fn markers_for(shell: Shell) -> (&'static str, &'static str) {
+    match shell {
+        Shell::Cmd => (CMD_START_MARKER, CMD_END_MARKER),
+        _ => (START_MARKER, END_MARKER),
+    }
+}
 
 /// Result of installing the managed block.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,19 +56,36 @@ pub fn install(profile: &Path, shell: Shell, rules: &RuleSet) -> Result<InstallO
         }
     };
 
-    let newline = existing.as_deref().map(detect_newline).unwrap_or("\n");
+    let newline =
+        existing
+            .as_deref()
+            .map(detect_newline)
+            .unwrap_or(if matches!(shell, Shell::Cmd) {
+                "\r\n"
+            } else {
+                "\n"
+            });
     let block = scripts::render_block(shell, rules, newline);
+    let hook_changed = if matches!(shell, Shell::Cmd) {
+        write_cmd_hook(profile, rules, newline)?
+    } else {
+        false
+    };
 
+    let (start, end) = markers_for(shell);
     let updated = match existing.as_deref() {
         None => block.clone(),
-        Some(contents) => apply(contents, &block, newline)?,
+        Some(contents) => apply(contents, &block, newline, start, end)?,
     };
 
     if existing.as_deref() == Some(updated.as_str()) {
+        if matches!(shell, Shell::Cmd) {
+            register_cmd_autorun(profile)?;
+        }
         return Ok(InstallOutcome {
             path: profile.to_path_buf(),
             backup: None,
-            changed: false,
+            changed: hook_changed,
         });
     }
 
@@ -86,6 +117,10 @@ pub fn install(profile: &Path, shell: Shell, rules: &RuleSet) -> Result<InstallO
         source: error,
     })?;
 
+    if matches!(shell, Shell::Cmd) {
+        register_cmd_autorun(profile)?;
+    }
+
     Ok(InstallOutcome {
         path: profile.to_path_buf(),
         backup,
@@ -101,9 +136,133 @@ fn detect_newline(contents: &str) -> &'static str {
     }
 }
 
-fn apply(contents: &str, block: &str, newline: &str) -> Result<String, InitError> {
-    let start = find_marker_line(contents, START_MARKER);
-    let end = find_marker_line(contents, END_MARKER);
+fn write_cmd_hook(profile: &Path, rules: &RuleSet, newline: &str) -> Result<bool, InitError> {
+    let path = profile.with_file_name(CMD_HOOK_FILE);
+    let body = scripts::render_cmd_hook(rules, newline);
+    let current = fs::read_to_string(&path).ok();
+    if current.as_deref() == Some(body.as_str()) {
+        return Ok(false);
+    }
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent).map_err(|error| InitError::Io {
+                action: "create",
+                path: parent.to_path_buf(),
+                source: error,
+            })?;
+        }
+    }
+    fs::write(&path, body).map_err(|error| InitError::Io {
+        action: "write",
+        path,
+        source: error,
+    })?;
+    Ok(true)
+}
+
+fn register_cmd_autorun(path: &Path) -> Result<(), InitError> {
+    if !cfg!(windows) {
+        return Err(InitError::Usage(
+            "Command Prompt (cmd) is only supported on Windows".to_owned(),
+        ));
+    }
+    let call = format!("call \"{}\"", path.display());
+    let existing = query_cmd_autorun()?;
+    let Some(updated) = merge_autorun(existing.as_deref(), path, &call) else {
+        return Ok(());
+    };
+    let output = std::process::Command::new("reg")
+        .args([
+            "add",
+            r"HKCU\Software\Microsoft\Command Processor",
+            "/v",
+            "AutoRun",
+            "/t",
+            "REG_SZ",
+            "/d",
+            &updated,
+            "/f",
+        ])
+        .output()
+        .map_err(|error| InitError::Io {
+            action: "update Command Prompt AutoRun",
+            path: path.to_path_buf(),
+            source: error,
+        })?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let detail = String::from_utf8_lossy(&output.stderr);
+    Err(InitError::Usage(format!(
+        "could not update Command Prompt AutoRun: {}",
+        detail.trim()
+    )))
+}
+
+fn query_cmd_autorun() -> Result<Option<String>, InitError> {
+    let output = std::process::Command::new("reg")
+        .args([
+            "query",
+            r"HKCU\Software\Microsoft\Command Processor",
+            "/v",
+            "AutoRun",
+        ])
+        .output()
+        .map_err(|error| InitError::Io {
+            action: "read Command Prompt AutoRun",
+            path: PathBuf::from("HKCU\\Software\\Microsoft\\Command Processor"),
+            source: error,
+        })?;
+    if !output.status.success() {
+        return Ok(None);
+    }
+    Ok(parse_autorun_query(&String::from_utf8_lossy(
+        &output.stdout,
+    )))
+}
+
+fn parse_autorun_query(text: &str) -> Option<String> {
+    for line in text.lines() {
+        let trimmed = line.trim();
+        let Some(rest) = trimmed.strip_prefix("AutoRun") else {
+            continue;
+        };
+        let rest = rest.trim_start();
+        let Some(value) = rest
+            .strip_prefix("REG_EXPAND_SZ")
+            .or_else(|| rest.strip_prefix("REG_SZ"))
+        else {
+            continue;
+        };
+        let value = value.trim_start();
+        if value.is_empty() {
+            return None;
+        }
+        return Some(value.to_owned());
+    }
+    None
+}
+
+fn merge_autorun(existing: Option<&str>, path: &Path, call: &str) -> Option<String> {
+    let Some(existing) = existing.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Some(call.to_owned());
+    };
+    let path = path.display().to_string().to_ascii_lowercase();
+    if existing.to_ascii_lowercase().contains(&path) {
+        return None;
+    }
+    Some(format!("{existing} & {call}"))
+}
+
+fn apply(
+    contents: &str,
+    block: &str,
+    newline: &str,
+    start_marker: &str,
+    end_marker: &str,
+) -> Result<String, InitError> {
+    let start = find_marker_line(contents, start_marker);
+    let end = find_marker_line(contents, end_marker);
 
     match (start, end) {
         (None, None) => Ok(append_block(contents, block, newline)),
@@ -271,5 +430,23 @@ mod tests {
         assert!(contents.contains("\r\n# <<< devnotify <<<\r\n"));
 
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn autorun_merge_appends_without_replacing_other_commands() {
+        let path = Path::new(r"C:\devnotify\cmd-autorun.cmd");
+        let call = format!("call \"{}\"", path.display());
+        assert_eq!(
+            merge_autorun(None, path, &call).as_deref(),
+            Some(call.as_str())
+        );
+        assert_eq!(merge_autorun(Some(&call), path, &call), None);
+        let merged = merge_autorun(Some("doskey foo=bar"), path, &call).expect("append");
+        assert_eq!(merged, format!("doskey foo=bar & {call}"));
+        let query = "    AutoRun    REG_SZ    doskey foo=bar\r\n";
+        assert_eq!(
+            parse_autorun_query(query).as_deref(),
+            Some("doskey foo=bar")
+        );
     }
 }

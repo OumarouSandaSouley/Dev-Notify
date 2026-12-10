@@ -137,8 +137,9 @@ These are real, as of 2026-12-10:
 - `history` only lists recent runs; it does not show the stored failure excerpt in full.
 - History has no retention limit or pruning.
 - No `emit` or `retry` commands yet (tracked in OUM-5, OUM-20).
-- Shell wrappers are generated per shell; there is no fish, nushell, or cmd.exe
-  support, and no uninstall flag (delete the managed block instead).
+- Shell wrappers are generated per shell; there is no fish or nushell support,
+  and no uninstall flag (delete the managed block instead). Command Prompt is
+  supported on Windows via AutoRun.
 - Windows branding shortcut is a standalone script; the CLI has no `--install-shortcut` flag.
 - The runner pipes child `stdout`/`stderr`, so wrapped commands do not see a TTY
   on those streams; stdin is inherited.

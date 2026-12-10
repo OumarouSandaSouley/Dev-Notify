@@ -38,7 +38,7 @@ not run wrapped commands; once installed, the generated functions call
 | `config.rs` | Config path resolution and TOML loading |
 | `scripts.rs` | bash/zsh and PowerShell block renderers |
 | `installer.rs` | Marker-delimited, backed-up profile edits |
-| `wizard.rs` | Interactive no-argument flow and example preview |
+| `wizard.rs` | Interactive no-argument flow: welcome, shell menu, tool checkboxes, then install or update |
 
 ## Public API (crate-internal)
 
@@ -52,7 +52,7 @@ not run wrapped commands; once installed, the generated functions call
 | `parse_args` | fn | Parses everything after `init`; `Err(String)` maps to exit 2 |
 | `format_help` | fn | `init`-specific help |
 | `run` | fn | Entry point used by `main` |
-| `RuleSet` | struct | Normalized rules + `matches` used by the wizard preview |
+| `RuleSet` | struct | Normalized rules, prefix matching, and built-in defaults |
 | `InitError` | enum | `Usage`/`Config` → 2, `Io` → 1 |
 
 ## Parsing
@@ -73,7 +73,9 @@ devnotify init [<shell>] [--install|--yes] [--profile <path>] [--wrap <rule>]...
 
 1. `SHELL` containing `zsh` → zsh; containing `bash` → bash.
 2. On Windows → PowerShell.
-3. Otherwise `None`, which is a usage error telling the user to pass a shell.
+3. Otherwise `None`. For `init <shell>` and `--install` that is a usage error
+   telling the user to pass a shell. Bare interactive `init` still opens the
+   wizard so a shell can be selected.
 
 Profile resolution:
 
@@ -83,6 +85,7 @@ Profile resolution:
 | zsh | `$ZDOTDIR/.zshrc`, else `$HOME/.zshrc` |
 | PowerShell | Query `<exe> -NoProfile -NonInteractive -Command $PROFILE`; fall back to the documented profile path |
 | `pwsh` | Same, but fails if `pwsh` is missing |
+| `cmd` | `%APPDATA%\devnotify\cmd-autorun.cmd` on Windows, plus the AutoRun registry value. Fails on other platforms |
 
 `init powershell` prefers `pwsh` when it is on `PATH`, so Windows users with
 PowerShell 7 installed get the profile their terminal actually loads. Pass
@@ -116,16 +119,27 @@ the markers can appear inside unrelated text only if they occupy their own line.
 
 ## Wizard
 
-Bare `init`:
+Bare `init` (`wizard.rs`):
 
-1. Errors with exit 2 when stdin is not a terminal.
-2. Prints the detected shell, profile path, config state, rules, and sample
-   verdicts from `RuleSet::matches`.
-3. Prompts `[y/N]`; `y`/`yes` installs, `n`/`no`/empty declines.
-4. Up to three attempts; EOF or repeated invalid input exits 2.
+1. Exits `2` when stdin is not a terminal, before any menu.
+2. Prints a welcome describing what the setup does and that running it again
+   updates the startup file.
+3. `dialoguer` `MultiSelect` for shells that `shell_is_available` finds on
+   `PATH` (`SHELL` also counts for bash and zsh). Every listed shell starts
+   checked. An empty machine exits `2`. An empty selection asks again.
+4. Resolves each selected profile and prints the paths. On failure, prints the
+   error and shows the shell menu again.
+5. `MultiSelect` for tool families. Each label is `name (description: subcommands)`.
+   A family starts checked when its root is in the resolved rules. Selecting it
+   installs every built-in rule for that root from `RuleSet::defaults()`.
+6. When the resolved rules contain a root outside those families, one extra
+   checkbox (`Other commands from your config (kept as configured)`) starts
+   checked and keeps those rules without naming them.
+7. Enter installs or updates each selected profile via `installer::install`.
+   Escape installs nothing and exits `2`.
 
-The example preview is the only production caller of `RuleSet::matches`; the
-installed scripts use their own rendered matchers.
+`RuleSet::matches` is covered by unit tests. Installed scripts use their own
+rendered matchers.
 
 ## Tests
 
@@ -136,6 +150,8 @@ Unit (`#[cfg(test)]` inside the submodules):
 - Installer creation, replacement, backup, idempotency, malformed markers,
   CRLF preservation.
 - Init argument parsing, shell aliases, `--wrap` precedence.
+- Wizard family defaults, built-in expansion, and custom-rule retention. Arrow-key
+  menus are not driven in CI.
 
 Integration (`tests/init.rs`):
 

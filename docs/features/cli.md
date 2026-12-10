@@ -103,8 +103,10 @@ devnotify history [--limit <n>]
 devnotify init [<shell>] [--install|--yes] [--profile <path>] [--wrap <rule>]...
 ```
 
-- Bare `init` starts an interactive wizard; it exits `2` when stdin is not a
-  terminal.
+- Bare `init` starts an interactive wizard: a welcome, checkboxes for the
+  shells installed on this computer (all checked), tool checkboxes with a short
+  description, then it installs or updates each selected startup file. It exits `2` when stdin is not a terminal, and
+  when the wizard is cancelled.
 - `init <shell>` prints the marker-delimited wrapper block to stdout, nothing
   else. It is safe to eval.
 - `--install` (or `--yes`) edits the shell profile instead of printing.

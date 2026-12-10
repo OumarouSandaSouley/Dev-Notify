@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use super::installer::{END_MARKER, START_MARKER};
+use super::installer::{markers_for, CMD_HOOK_FILE};
 use super::rules::RuleSet;
 use super::Shell;
 
@@ -18,6 +18,7 @@ use super::Shell;
 enum Family {
     Posix,
     PowerShell,
+    Cmd,
 }
 
 impl Shell {
@@ -25,6 +26,7 @@ impl Shell {
         match self {
             Self::Bash | Self::Zsh => Family::Posix,
             Self::Powershell | Self::Pwsh => Family::PowerShell,
+            Self::Cmd => Family::Cmd,
         }
     }
 }
@@ -53,19 +55,29 @@ fn build_trie(rules: &RuleSet) -> TrieNode {
 /// `eval "$(devnotify init bash)"` on every supported shell.
 #[must_use]
 pub fn render_block(shell: Shell, rules: &RuleSet, newline: &str) -> String {
+    let (start, end) = markers_for(shell);
+    let comment = if matches!(shell, Shell::Cmd) {
+        "rem"
+    } else {
+        "#"
+    };
     let mut lines = vec![
-        START_MARKER.to_owned(),
-        "# Managed by 'devnotify init'. Re-run it to update this block, or delete the block"
-            .to_owned(),
-        "# to uninstall. Bypass temporarily with DEVNOTIFY_DISABLED=1 (or true/yes).".to_owned(),
+        start.to_owned(),
+        format!(
+            "{comment} Managed by 'devnotify init'. Re-run it to update this block, or delete the block"
+        ),
+        format!(
+            "{comment} to uninstall. Bypass temporarily with DEVNOTIFY_DISABLED=1 (or true/yes)."
+        ),
     ];
 
     match shell.family() {
         Family::Posix => lines.extend(posix_lines(rules)),
         Family::PowerShell => lines.extend(powershell_lines(rules)),
+        Family::Cmd => lines.extend(cmd_autorun_lines(rules)),
     }
 
-    lines.push(END_MARKER.to_owned());
+    lines.push(end.to_owned());
 
     let mut block = lines.join(newline);
     block.push_str(newline);
@@ -224,6 +236,109 @@ fn powershell_lines(rules: &RuleSet) -> Vec<String> {
     lines
 }
 
+fn cmd_autorun_lines(rules: &RuleSet) -> Vec<String> {
+    let mut lines = vec![
+        String::new(),
+        "@echo off".to_owned(),
+        format!("set \"HOOK=%~dp0{CMD_HOOK_FILE}\""),
+    ];
+    for root in rules.roots() {
+        lines.push(format!("doskey {root}=\"%HOOK%\" {root} $*"));
+    }
+    lines
+}
+
+/// Batch hook invoked by the Command Prompt `doskey` macros.
+///
+/// The first argument is the command name. Remaining arguments are the user's
+/// argv. `where.exe` resolves the real executable so the macro does not recurse.
+#[must_use]
+pub fn render_cmd_hook(rules: &RuleSet, newline: &str) -> String {
+    let mut lines = vec![
+        "@echo off".to_owned(),
+        "setlocal EnableExtensions".to_owned(),
+        "if \"%~1\"==\"\" exit /b 1".to_owned(),
+        "set \"ROOT=%~1\"".to_owned(),
+        "set \"USER_ARGS=%*\"".to_owned(),
+        "for /f \"tokens=1*\" %%A in (\"%USER_ARGS%\") do set \"USER_ARGS=%%B\"".to_owned(),
+        "if /I \"%DEVNOTIFY_DISABLED%\"==\"1\" goto real".to_owned(),
+        "if /I \"%DEVNOTIFY_DISABLED%\"==\"true\" goto real".to_owned(),
+        "if /I \"%DEVNOTIFY_DISABLED%\"==\"yes\" goto real".to_owned(),
+        "if /I \"%~2\"==\"-h\" goto real".to_owned(),
+        "if /I \"%~2\"==\"--help\" goto real".to_owned(),
+        "if /I \"%~2\"==\"-v\" goto real".to_owned(),
+        "if /I \"%~2\"==\"--version\" goto real".to_owned(),
+    ];
+    lines.extend(cmd_match_lines(rules));
+    lines.extend([
+        "goto real".to_owned(),
+        ":wrap".to_owned(),
+        "call :find_real devnotify".to_owned(),
+        "if errorlevel 1 goto missing_devnotify".to_owned(),
+        "\"%FOUND%\" %ROOT% %USER_ARGS%".to_owned(),
+        "exit /b %ERRORLEVEL%".to_owned(),
+        ":real".to_owned(),
+        "call :find_real %ROOT%".to_owned(),
+        "if errorlevel 1 goto missing_root".to_owned(),
+        "\"%FOUND%\" %USER_ARGS%".to_owned(),
+        "exit /b %ERRORLEVEL%".to_owned(),
+        ":missing_devnotify".to_owned(),
+        "echo devnotify: the 'devnotify' command was not found on PATH. 1>&2".to_owned(),
+        "exit /b 1".to_owned(),
+        ":missing_root".to_owned(),
+        "echo devnotify: '%ROOT%' was not found on PATH. 1>&2".to_owned(),
+        "exit /b 1".to_owned(),
+        ":find_real".to_owned(),
+        "set \"FOUND=\"".to_owned(),
+        "for /f \"delims=\" %%I in ('where.exe \"%~1\" 2^>nul') do (".to_owned(),
+        "  if not defined FOUND set \"FOUND=%%I\"".to_owned(),
+        ")".to_owned(),
+        "if not defined FOUND exit /b 1".to_owned(),
+        "echo %FOUND% | findstr /I /C:\"cmd-hook.cmd\" >nul".to_owned(),
+        "if not errorlevel 1 (".to_owned(),
+        "  set \"FOUND=\"".to_owned(),
+        "  exit /b 1".to_owned(),
+        ")".to_owned(),
+        "exit /b 0".to_owned(),
+    ]);
+
+    let mut hook = lines.join(newline);
+    hook.push_str(newline);
+    hook
+}
+
+fn cmd_match_lines(rules: &RuleSet) -> Vec<String> {
+    let trie = build_trie(rules);
+    let mut lines = Vec::new();
+    for (token, child) in &trie.children {
+        if child.terminal && child.children.is_empty() {
+            lines.push(format!("if /I \"%ROOT%\"==\"{token}\" goto wrap"));
+            continue;
+        }
+        lines.push(format!(
+            "if /I not \"%ROOT%\"==\"{token}\" goto skip_{token}"
+        ));
+        emit_cmd_checks(child, 2, &mut lines);
+        lines.push(format!(":skip_{token}"));
+    }
+    lines
+}
+
+fn emit_cmd_checks(node: &TrieNode, arg_index: usize, lines: &mut Vec<String>) {
+    for (token, child) in &node.children {
+        if child.terminal {
+            lines.push(format!("if /I \"%~{arg_index}\"==\"{token}\" goto wrap"));
+            continue;
+        }
+        let skip = format!("skip_{arg_index}_{token}");
+        lines.push(format!(
+            "if /I not \"%~{arg_index}\"==\"{token}\" goto {skip}"
+        ));
+        emit_cmd_checks(child, arg_index + 1, lines);
+        lines.push(format!(":{skip}"));
+    }
+}
+
 fn render_powershell_node(node: &TrieNode, index: usize, indent: usize, lines: &mut Vec<String>) {
     let pad = " ".repeat(indent);
 
@@ -249,6 +364,7 @@ fn render_powershell_node(node: &TrieNode, index: usize, indent: usize, lines: &
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::init::installer::{END_MARKER, START_MARKER};
     use crate::init::rules::RuleSet;
 
     fn defaults() -> RuleSet {
@@ -285,6 +401,22 @@ mod tests {
         assert!(block.contains("switch ([string]$Argv[2]) {"));
         assert!(block.contains("& $devnotify.Source 'npm' @args"));
         assert!(block.contains("& $target.Source @args"));
+    }
+
+    #[test]
+    fn cmd_block_registers_doskeys_and_scopes_subcommands() {
+        let block = render_block(Shell::Cmd, &defaults(), "\r\n");
+        let hook = render_cmd_hook(&defaults(), "\r\n");
+        assert!(block.starts_with("rem >>> devnotify >>>"));
+        assert!(block.contains("doskey npm=\"%HOOK%\" npm $*"));
+        assert!(block.contains("doskey make=\"%HOOK%\" make $*"));
+        assert!(block.contains(CMD_HOOK_FILE));
+        assert!(hook.contains("if /I \"%ROOT%\"==\"make\" goto wrap"));
+        assert!(hook.contains("if /I \"%~2\"==\"install\" goto wrap"));
+        assert!(hook.contains("if /I not \"%~2\"==\"compose\" goto skip_2_compose"));
+        assert!(hook.contains("if /I \"%~3\"==\"up\" goto wrap"));
+        assert!(hook.contains("if /I \"%~2\"==\"--help\" goto real"));
+        assert!(hook.contains("where.exe"));
     }
 
     #[test]

@@ -78,8 +78,9 @@ shell-specific quoting.
   missing executable, invalid flags.
 - `init`: rendered blocks for bash/zsh and PowerShell, rule parsing/normalization,
   marker-block install/replace/idempotency/backups, CRLF preservation, config and
-  `--wrap` precedence, invalid config/rule/shell/flag exit codes, and the
-  non-interactive wizard guard.
+  `--wrap` precedence, invalid config/rule/shell/flag exit codes, wizard family
+  selection, and the non-interactive wizard guard. Arrow-key menus are not
+  driven in CI.
 
 ## What is not covered
 

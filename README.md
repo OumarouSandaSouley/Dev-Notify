@@ -137,7 +137,7 @@ automatically. Wrappers are **subcommand-scoped**: `npm install` is wrapped, bar
 `npm` is not.
 
 ```bash
-# Interactive wizard (picks a shell and asks before installing)
+# Interactive wizard: explains the setup, then saves or updates it
 devnotify init
 
 # Print the block without touching anything
@@ -158,8 +158,15 @@ PowerShell needs the block joined into one string before evaluating it:
 Invoke-Expression ((& devnotify init powershell) -join "`n")
 ```
 
-Bare `devnotify init` needs a terminal. Without one it exits `2` with guidance;
-pass a shell explicitly and add `--install` to install non-interactively.
+Bare `devnotify init` needs a terminal. It starts with a short explanation, then
+arrow-key menus: check the shells installed on this computer (all of them start
+checked, including Command Prompt on Windows when `cmd` is present), and check
+the tools to wrap. Each tool is labeled with what it is and which
+subcommands notify, for example `npm (Node.js packages: install, i, ci, ...)`.
+Confirming the tools installs the startup file, or updates it when a setup is
+already there. There is no extra confirm menu. Escape cancels and exits `2`.
+Without a terminal the command exits `2`; pass a shell and add `--install` to
+install non-interactively.
 
 ### Supported shells
 
@@ -169,6 +176,7 @@ pass a shell explicitly and add `--install` to install non-interactively.
 | `zsh` | `${ZDOTDIR:-~}/.zshrc` |
 | `powershell` | `$PROFILE` (prefers PowerShell 7 `pwsh` when installed, else Windows PowerShell 5.1) |
 | `pwsh` | `$PROFILE` of PowerShell 7+ |
+| `cmd` | `%APPDATA%\devnotify\cmd-autorun.cmd` on Windows, loaded by the Command Prompt AutoRun registry value |
 
 ### Rules
 

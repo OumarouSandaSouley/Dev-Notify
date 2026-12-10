@@ -52,6 +52,32 @@ Invoke-Expression ((& devnotify init powershell) -join "`n")
 Bare `devnotify init` starts an interactive wizard. It needs a terminal; in a
 non-interactive shell it exits `2` with guidance instead of blocking.
 
+The wizard prints a welcome that explains what the setup does, then uses arrow
+keys, space to toggle, and enter to confirm:
+
+1. **Shells.** Only shells found on this computer are listed: `bash` and `zsh`
+   when those programs are on `PATH` (or named by `SHELL`), Windows PowerShell
+   when `powershell` is on `PATH`, PowerShell 7 when `pwsh` is on `PATH`, and
+   Command Prompt when `cmd` is on `PATH`. Every listed shell starts checked.
+   If none can be found, the wizard exits `2` and tells you to pass a shell.
+   Confirming with none selected asks again. A profile that cannot be resolved
+   prints the error and asks for shells again. The same tools are installed
+   into every selected shell.
+2. **Tools.** One checkbox each for `npm`, `pnpm`, `yarn`, `cargo`, `docker`,
+   and `make`. The label is the command, then a description and the wrapped
+   subcommands in parentheses, such as `cargo (Rust: build, test, run, check, clippy, bench, install)`.
+   A checked tool installs every built-in rule for that command. A box starts
+   checked when that command appears in the resolved rules (all six when there
+   is no config file).
+3. **Other config commands.** When the resolved rules include a command outside
+   those six, one extra checkbox keeps them. It does not list their names and
+   starts checked.
+
+Enter on the tool list installs the startup file, or updates it when that file
+already contains a DevNotify block. Escape cancels and exits `2`.
+`devnotify init <shell> --install` is unchanged and still honors `--profile`,
+`--wrap`, and the config file as-is.
+
 ## Supported shells
 
 | Shell | Profile | Notes |
@@ -60,14 +86,16 @@ non-interactive shell it exits `2` with guidance instead of blocking.
 | zsh | `${ZDOTDIR:-~}/.zshrc` | Same body as bash |
 | powershell | `$PROFILE` queried from the shell | Prefers `pwsh` when installed, else Windows PowerShell 5.1 |
 | pwsh | `$PROFILE` of `pwsh` | Fails if `pwsh` is not on `PATH` |
+| cmd | `%APPDATA%\devnotify\cmd-autorun.cmd` | Windows only. Registers `HKCU\...\Command Processor\AutoRun` without removing an existing AutoRun command. `doskey` macros call `cmd-hook.cmd` in the same folder |
 
 `init powershell` asks the detected PowerShell for `$PROFILE` (so OneDrive-moved
 Documents folders work), falling back to the documented default location when
 the shell cannot be queried. `init pwsh` requires PowerShell 7+.
 
-`--profile <path>` overrides the profile used by `--install` (and the wizard). A
-leading `~/` or `~\` is expanded to the home directory. Print mode has no target
-file, so it ignores `--profile`.
+`--profile <path>` overrides the profile used by `--install`. A leading `~/` or
+`~\` is expanded to the home directory. Print mode has no target file, so it
+ignores `--profile`. The interactive wizard does not take `--profile`; it
+installs into the profile of the shell you select.
 
 ## Rules
 
@@ -245,7 +273,7 @@ guessed at. POSIX permissions of the profile are preserved by writing in place
   CI jobs do not read `.bashrc`/`$PROFILE` unless they source it.
 - Only command names on `PATH` are wrapped; relative paths and aliases are not.
 - No `uninstall` flag: delete the managed block, or reinstall with `wrap = []`.
-- No fish, nushell, or cmd.exe support.
+- No fish or nushell support.
 
 ## Related docs
 
