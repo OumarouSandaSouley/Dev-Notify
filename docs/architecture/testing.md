@@ -1,0 +1,105 @@
+---
+title: Testing
+status: implemented
+source:
+  - crates/devnotify-core/tests/
+  - crates/devnotify-cli/tests/
+  - crates/devnotify-core/src/
+  - crates/devnotify-cli/src/
+tests:
+  - crates/devnotify-core/tests/runner.rs
+  - crates/devnotify-core/tests/storage.rs
+  - crates/devnotify-cli/tests/cli.rs
+related:
+  - OUM-11
+last_updated: 2026-12-10
+---
+
+# Testing
+
+## Commands
+
+```bash
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --check
+```
+
+The repository has no CI configuration committed; these are the expected local
+gates.
+
+## Test map
+
+| Area | Unit tests | Integration tests |
+|---|---|---|
+| Exit status / config defaults | `crates/devnotify-core/src/lib.rs` | — |
+| Runner | `crates/devnotify-core/src/runner.rs` | `crates/devnotify-core/tests/runner.rs` |
+| Failure excerpt | `crates/devnotify-core/src/excerpt.rs` | `crates/devnotify-core/tests/runner.rs` |
+| Notifications | `crates/devnotify-core/src/notify.rs` | — |
+| Audio | `crates/devnotify-core/src/audio.rs` | — |
+| Alert policy | `crates/devnotify-core/src/rules.rs` | — |
+| Focus detection | `crates/devnotify-core/src/focus.rs` | — |
+| Estimation | `crates/devnotify-core/src/estimate.rs` | — |
+| History | — | `crates/devnotify-core/tests/storage.rs` |
+| CLI parsing and wiring | `crates/devnotify-cli/src/main.rs` | `crates/devnotify-cli/tests/cli.rs` |
+
+## Integration-test hooks
+
+Tests spawn helper processes instead of mocking the OS:
+
+| Variable | Used by | Purpose |
+|---|---|---|
+| `DEVNOTIFY_CORE_RUNNER_TEST_MODE` | `tests/runner.rs` | Selects child behavior: stream before exit, flood streams, exit 42, cwd check, ANSI failure, dual-stream failure. |
+| `DEVNOTIFY_CLI_TEST_MODE` | `crates/devnotify-cli/tests/cli.rs` | Selects success or exit-7 child behavior. |
+| `DEVNOTIFY_HISTORY_DB` | CLI and storage | Redirects the SQLite file to a temp path. Always set this in tests. |
+
+Each integration test re-executes its own test binary with `env!("CARGO_BIN_EXE_devnotify")`
+or `current_exe()` and a mode variable. This keeps tests hermetic and avoids
+shell-specific quoting.
+
+## What is covered
+
+- Output is forwarded before the child exits, not buffered until exit.
+- Large output on both streams does not deadlock (256 KiB per stream).
+- Exit codes propagate, including `42` and failure status.
+- Failure excerpts keep the last 30 clean lines across both streams, strip ANSI,
+  and handle carriage-return progress overwrites.
+- WAL mode persists records across reopen; queries are newest first.
+- Desktop and audio delivery are isolated: one failing channel does not block the
+  other, and neither fails the command.
+- Alert policy boundaries: suppression is strict (`2999ms` suppressed, `3000ms`
+  notified), failures are never quick-success-suppressed, unknown focus allows
+  delivery.
+- CLI: help/version, empty history, populated history, exit-code passthrough,
+  missing executable, invalid flags.
+
+## What is not covered
+
+- Real OS notifications (toasts, D-Bus, macOS Notification Center) and real audio
+  output. Backends are exercised through mock traits only.
+- Focus detection on a real foreground window; only “does not panic” is asserted.
+- Windows shortcut install and branding.
+- `estimate` is unit-tested but not integrated with any CLI surface.
+- No benchmarks or stress tests beyond the 256 KiB deadlock test.
+
+## Manual smoke checks
+
+```bash
+cargo run -p devnotify-cli -- --version
+cargo run -p devnotify-cli -- --help
+cargo run -p devnotify-cli -- --no-desktop --no-sound -- echo hello
+cargo run -p devnotify-cli -- history
+cargo run -p devnotify-core --example preview_alert -- success
+cargo run -p devnotify-core --example preview_alert -- failure
+```
+
+`preview_alert` bypasses the policy and uses the native backends directly, which
+makes it the fastest way to verify notifications and chimes after a change.
+
+## Adding tests
+
+- Pure logic belongs in the module's `#[cfg(test)]` block.
+- Process, SQLite, and binary behavior belongs in `tests/`.
+- Anything platform-specific must degrade to a skip, not a failure, when the OS
+  capability is unavailable.
+- Never write to the real history database or a real profile in tests.
