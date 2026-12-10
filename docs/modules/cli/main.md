@@ -8,10 +8,12 @@ source:
 tests:
   - crates/devnotify-cli/src/main.rs
   - crates/devnotify-cli/tests/cli.rs
+  - crates/devnotify-cli/tests/init.rs
 related:
   - OUM-11
   - OUM-17
   - OUM-19
+  - OUM-22
 last_updated: 2026-12-10
 ---
 
@@ -19,9 +21,9 @@ last_updated: 2026-12-10
 
 ## Responsibility
 
-The entire binary: parse argv, run one of three actions (help, version, history,
-or wrapped command), wire core services, and map results to exit codes. No
-third-party crates are used.
+The entire binary: parse argv, run one of four actions (help, version, history,
+init, or wrapped command), wire core services, and map results to exit codes. No
+third-party crates are used (wrapper init uses `serde`/`toml` internally).
 
 ## Internal model
 
@@ -29,9 +31,11 @@ third-party crates are used.
 enum CliAction {
     Help,
     Version,
+    InitHelp,
     MissingCommand,
     InvalidFlag(String),
     History { limit: usize },
+    Init(init::InitOptions),
     Run { config: NotifyConfig, cmd: Vec<String> },
 }
 ```
@@ -44,10 +48,20 @@ enum CliAction {
 - `--` ends option parsing; the remainder is the child command.
 - `history` is recognized only at index `0` and delegated to
   `parse_history_args`.
+- `init` is recognized only at index `0` and delegated to `parse_init_args`.
 - Any other token starts the child command at that index.
 - Unknown `-…` options return `InvalidFlag`.
 
 `parse_history_args` accepts only `--limit <usize>` and help.
+
+`parse_init_args` maps `init::parse_args` results:
+
+- `InitRequest::Help` → `InitHelp`.
+- `InitRequest::Run(opts)` → `Init(opts)`.
+- `Err(message)` → `InvalidFlag(message)`.
+
+Because `init` is only recognized at index `0`, `devnotify npm init` runs `npm
+init` as a child command.
 
 ## Execution
 
@@ -55,9 +69,11 @@ enum CliAction {
 |---|---|
 | `Help` | Prints help to stdout, exit `0` |
 | `Version` | Prints `devnotify <cli> (core <core>)`, exit `0` |
+| `InitHelp` | Prints `devnotify init` help to stdout, exit `0` |
 | `MissingCommand` | Prints help to stderr, exit `2` |
 | `InvalidFlag` | Prints `devnotify: <msg>` to stderr, exit `2` |
 | `History` | Opens the store and prints rows, exit `0` or `1` |
+| `Init` | Runs `init::run` with `io::stdin().is_terminal()`, exit per `init` |
 | `Run` | Executes the command, records history, delivers alerts |
 
 `Run` sequence:
@@ -99,6 +115,7 @@ Unit:
 
 - Help, version, missing command, `--`, flag parsing, `--min-duration`.
 - History default and custom limit.
+- Init parsing: `--help`, shell selection, unknown shell/flag rejection.
 - Help/version include the core version.
 - Broken stdout returns failure.
 - Exit-code clamping for `0`, `1`, `42`, `-1`, `256`.
@@ -111,10 +128,14 @@ Integration:
 - Wrapped failure forwards stderr, exit `7`.
 - History then shows `OK`, `FAIL`, and `exit=7`.
 - Missing executable fails with a `devnotify:` message.
+- `init` print/install/config/error paths are covered in `tests/init.rs`; see
+  [init](init.md).
 
 ## Related docs
 
 - [CLI surface](../../features/cli.md)
 - [Command wrapping](../../features/command-wrapping.md)
+- [Shell wrappers](../../features/shell-wrappers.md)
+- [init module](init.md)
 - [Execution history](../../features/execution-history.md)
 - [Configuration](../../features/configuration.md)

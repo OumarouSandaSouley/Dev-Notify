@@ -10,8 +10,10 @@ tests:
   - crates/devnotify-core/tests/runner.rs
   - crates/devnotify-core/tests/storage.rs
   - crates/devnotify-cli/tests/cli.rs
+  - crates/devnotify-cli/tests/init.rs
 related:
   - OUM-11
+  - OUM-22
 last_updated: 2026-12-10
 ---
 
@@ -42,6 +44,7 @@ gates.
 | Estimation | `crates/devnotify-core/src/estimate.rs` | — |
 | History | — | `crates/devnotify-core/tests/storage.rs` |
 | CLI parsing and wiring | `crates/devnotify-cli/src/main.rs` | `crates/devnotify-cli/tests/cli.rs` |
+| Shell wrappers (`init`) | `crates/devnotify-cli/src/init/` (rules, scripts, installer, mod, config) | `crates/devnotify-cli/tests/init.rs` |
 
 ## Integration-test hooks
 
@@ -52,6 +55,7 @@ Tests spawn helper processes instead of mocking the OS:
 | `DEVNOTIFY_CORE_RUNNER_TEST_MODE` | `tests/runner.rs` | Selects child behavior: stream before exit, flood streams, exit 42, cwd check, ANSI failure, dual-stream failure. |
 | `DEVNOTIFY_CLI_TEST_MODE` | `crates/devnotify-cli/tests/cli.rs` | Selects success or exit-7 child behavior. |
 | `DEVNOTIFY_HISTORY_DB` | CLI and storage | Redirects the SQLite file to a temp path. Always set this in tests. |
+| `DEVNOTIFY_CONFIG` | `init` and `tests/init.rs` | Points the wrapper config loader at a temp file (or a missing one) so tests never read the real user config. |
 
 Each integration test re-executes its own test binary with `env!("CARGO_BIN_EXE_devnotify")`
 or `current_exe()` and a mode variable. This keeps tests hermetic and avoids
@@ -72,6 +76,10 @@ shell-specific quoting.
   delivery.
 - CLI: help/version, empty history, populated history, exit-code passthrough,
   missing executable, invalid flags.
+- `init`: rendered blocks for bash/zsh and PowerShell, rule parsing/normalization,
+  marker-block install/replace/idempotency/backups, CRLF preservation, config and
+  `--wrap` precedence, invalid config/rule/shell/flag exit codes, and the
+  non-interactive wizard guard.
 
 ## What is not covered
 
@@ -80,6 +88,10 @@ shell-specific quoting.
 - Focus detection on a real foreground window; only “does not panic” is asserted.
 - Windows shortcut install and branding.
 - `estimate` is unit-tested but not integrated with any CLI surface.
+- Generated wrapper scripts are not executed by `cargo test`; they are validated
+  manually by sourcing them against stub binaries in bash and PowerShell.
+- PowerShell 7 (`pwsh`), zsh, Linux, and macOS profile installation paths; CI has
+  no runners for them.
 - No benchmarks or stress tests beyond the 256 KiB deadlock test.
 
 ## Manual smoke checks
@@ -89,12 +101,20 @@ cargo run -p devnotify-cli -- --version
 cargo run -p devnotify-cli -- --help
 cargo run -p devnotify-cli -- --no-desktop --no-sound -- echo hello
 cargo run -p devnotify-cli -- history
+cargo run -p devnotify-cli -- init bash
+cargo run -p devnotify-cli -- init powershell
 cargo run -p devnotify-core --example preview_alert -- success
 cargo run -p devnotify-core --example preview_alert -- failure
 ```
 
 `preview_alert` bypasses the policy and uses the native backends directly, which
 makes it the fastest way to verify notifications and chimes after a change.
+
+`init` print mode can be validated without touching a profile: on bash/zsh,
+`eval "$(cargo run -q -p devnotify-cli -- init bash)"` then call a wrapped
+command; on PowerShell, `Invoke-Expression (& devnotify init powershell)`. Use
+stub executables earlier on `PATH` to see whether a call was wrapped. Test
+`--install` only with `--profile <temp path>`.
 
 ## Adding tests
 

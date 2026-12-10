@@ -37,6 +37,7 @@ docs/
 │   ├── cli.md
 │   ├── command-wrapping.md
 │   ├── configuration.md
+│   ├── shell-wrappers.md
 │   ├── failure-excerpt.md
 │   ├── desktop-notifications.md
 │   ├── audio-alerts.md
@@ -54,7 +55,9 @@ docs/
 │   │   ├── rules.md
 │   │   ├── audio.md
 │   │   └── storage.md
-│   └── cli/main.md
+│   └── cli/
+│       ├── main.md
+│       └── init.md
 ├── architecture/
 │   ├── overview.md
 │   ├── assets.md
@@ -75,6 +78,7 @@ instead of duplicating content.
 | CLI surface | `implemented` | [cli/main](modules/cli/main.md) | OUM-11, OUM-17, OUM-19 |
 | Command wrapping | `implemented` | [runner](modules/core/runner.md) | OUM-12, OUM-17 |
 | Configuration | `partial` | [lib](modules/core/lib.md) | — |
+| Shell wrappers | `implemented` | [cli/init](modules/cli/init.md) | OUM-22 |
 | Failure excerpt | `implemented` | [excerpt](modules/core/excerpt.md) | OUM-13 |
 | Desktop notifications | `implemented` | [notify](modules/core/notify.md) | OUM-14, OUM-21 |
 | Audio alerts | `implemented` | [audio](modules/core/audio.md) | OUM-14, OUM-21 |
@@ -126,12 +130,15 @@ When starting or finishing a Linear issue:
 
 These are real, as of 2026-12-10:
 
-- No configuration file loader. `NotifyConfig` defaults exist in code and flags
-  override them at runtime, but `.devnotifyrc` described by older docs does not exist.
+- No notification configuration file loader. `NotifyConfig` defaults exist in code
+  and flags override them at runtime, but `.devnotifyrc` described by older docs
+  does not exist. The shell-wrapper rule file is separate and does exist.
 - `estimate` (rolling baselines, progress, slowdown) is not used by the CLI.
 - `history` only lists recent runs; it does not show the stored failure excerpt in full.
 - History has no retention limit or pruning.
-- No `init` shell wrappers, `emit`, or `retry` commands yet (tracked in OUM-22, OUM-5, OUM-20).
+- No `emit` or `retry` commands yet (tracked in OUM-5, OUM-20).
+- Shell wrappers are generated per shell; there is no fish, nushell, or cmd.exe
+  support, and no uninstall flag (delete the managed block instead).
 - Windows branding shortcut is a standalone script; the CLI has no `--install-shortcut` flag.
 - The runner pipes child `stdout`/`stderr`, so wrapped commands do not see a TTY
   on those streams; stdin is inherited.

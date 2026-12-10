@@ -25,6 +25,7 @@ Builds, tests, installs and Docker builds take time. Instead of staring at the t
 - **Success vs failure** — based on the exit code (`0` = success, anything else = failure)
 - **Failure excerpt** — the last 30 clean output lines are kept; the most relevant line appears in the failure notification
 - **Execution history** — every completed run is saved to embedded SQLite and listed with `devnotify history`
+- **Shell wrappers** — `devnotify init` generates bash, zsh, and PowerShell wrappers so `npm install` notifies without typing `devnotify` first
 - **Noise controls** — opt into suppressing quick successes or alerts while the terminal is focused
 - **Exit code passthrough** — scripts and CI keep working as before
 
@@ -70,12 +71,20 @@ Then check what ran:
 devnotify history
 ```
 
+To stop typing `devnotify` for common commands, install a shell wrapper (see
+[Shell wrappers](#shell-wrappers)):
+
+```bash
+devnotify init bash --install       # or: devnotify init powershell --install
+```
+
 ## Usage
 
 ```text
 devnotify [options] <command...>
 devnotify [options] -- <command...>
 devnotify history [--limit <n>]
+devnotify init [<shell>] [options]
 ```
 
 Use `--` to clearly separate `devnotify` flags from the wrapped command:
@@ -120,6 +129,99 @@ Output is newest first:
 ```
 
 The SQLite file lives in the platform's local data directory for `devnotify` (for example `%LOCALAPPDATA%\devnotify\devnotify\data\history.db` on Windows or `~/.local/share/devnotify/history.db` on Linux). Override it with `DEVNOTIFY_HISTORY_DB`.
+
+## Shell wrappers
+
+`devnotify init` creates a wrapper block for your shell so common commands notify
+automatically. Wrappers are **subcommand-scoped**: `npm install` is wrapped, bare
+`npm` is not.
+
+```bash
+# Interactive wizard (picks a shell and asks before installing)
+devnotify init
+
+# Print the block without touching anything
+devnotify init bash
+devnotify init powershell
+
+# Install into the shell profile, or a specific file
+devnotify init bash --install
+devnotify init powershell --profile "C:\path\to\profile.ps1" --install
+
+# Use for one session only
+eval "$(devnotify init zsh)"
+```
+
+Bare `devnotify init` needs a terminal. Without one it exits `2` with guidance;
+pass a shell explicitly and add `--install` to install non-interactively.
+
+### Supported shells
+
+| Shell | Installs into |
+|-------|---------------|
+| `bash` | `~/.bashrc` |
+| `zsh` | `${ZDOTDIR:-~}/.zshrc` |
+| `powershell` | `$PROFILE` (prefers PowerShell 7 `pwsh` when installed, else Windows PowerShell 5.1) |
+| `pwsh` | `$PROFILE` of PowerShell 7+ |
+
+### Rules
+
+A rule is an argv prefix. `npm install` matches `npm install` and
+`npm install express`, but not `npm` or `npm run install`. A trailing `*` is
+accepted and means “and any arguments after” (`make *` is the same as `make`).
+
+Built-in defaults:
+
+| Command | Wrapped subcommands |
+|---------|---------------------|
+| `npm`, `pnpm`, `yarn` | `install`, `i`, `ci`, `add`, `run`, `test`, `publish` |
+| `cargo` | `build`, `test`, `run`, `check`, `clippy`, `bench`, `install` |
+| `docker` | `build`, `pull`, `push`, `compose up`, `compose build`, `compose pull` |
+| `make` | any target |
+
+`docker run` is not wrapped: `devnotify` pipes output, which breaks `docker run -it`.
+
+### Wrapper config
+
+Override the defaults in a TOML file:
+
+```toml
+# Windows: %APPDATA%\devnotify\config.toml
+# Linux/macOS: $XDG_CONFIG_HOME/devnotify/config.toml, else ~/.config/devnotify/config.toml
+version = 1
+wrap = ["npm install", "cargo build", "docker compose up", "make *"]
+```
+
+- A missing file means built-in defaults.
+- `wrap` replaces the defaults; `wrap = []` wraps nothing.
+- `DEVNOTIFY_CONFIG` points at a different file.
+- `--wrap` on the command line replaces the whole rule set:
+  `devnotify init bash --wrap "npm install" --wrap "make *" --install`.
+
+Rules are baked into the generated block, so edit the file and re-run
+`devnotify init <shell> --install` to apply changes.
+
+### Bypass and passthrough
+
+```bash
+DEVNOTIFY_DISABLED=1 npm install   # bypass for one call (also true / yes, any case)
+command npm install                # bash/zsh: call the real command
+```
+
+In PowerShell, use `Get-Command npm -CommandType Application | Select-Object -First 1`
+and invoke its `.Source`. `DEVNOTIFY_DISABLED=0` does not disable wrapping.
+
+Help and version requests pass through unwrapped when they are the first argument
+after the command: `npm --help` and `make --version` pass through, while
+`npm install --help` is still wrapped (the flag belongs to the subcommand).
+
+### Installing and removing
+
+`--install` edits the profile in place between `# >>> devnotify >>>` and
+`# <<< devnotify <<<` markers. Re-running is idempotent, and a timestamped
+`<profile>.devnotify-backup-<unix-seconds>` copy is created whenever the file
+actually changes. To uninstall, delete the marked block; there is no `uninstall`
+flag yet.
 
 ## Behavior
 
@@ -170,12 +272,12 @@ Notifications use the system notification API through `notify-rust`. On Linux th
 
 ## Limitations
 
-- **No config file yet.** Alert settings are per-invocation flags. A persistent config file is planned.
+- **No notification config file yet.** Desktop/sound/suppression settings are per-invocation flags. The shell-wrapper rules file is separate and does not change notification behavior.
 - **No TTY passthrough.** Piped stdout/stderr can break TTY-only tools and change color/progress output.
 - **No cloud sync or login.** Runs stay local; there are no accounts, API keys, or remote posting.
 - **No retention policy.** History grows until the database file is removed.
 - **Progress estimates are not exposed.** The core library can compute baselines and slowdowns, but the CLI does not use them.
-- **No shell wrappers yet.** Every command must be prefixed with `devnotify`.
+- **Shell wrappers cover bash, zsh, and PowerShell only.** Fish, nushell, and cmd.exe are not supported, and wrappers apply only to interactive shells that load the profile.
 
 ## Local development
 
@@ -198,6 +300,7 @@ Useful commands:
 | `cargo test --workspace` | Run unit and integration tests across the workspace |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Run Clippy lints across all workspace targets |
 | `cargo fmt --check` | Verify Rust formatting |
+| `cargo run -p devnotify-cli -- init bash` | Print the generated bash wrapper block |
 | `cargo run -p devnotify-core --example preview_alert -- success` | Preview the success toast and chime |
 | `cargo run -p devnotify-core --example preview_alert -- failure` | Preview the failure toast and chime |
 
@@ -219,7 +322,9 @@ dev-notify/
 │   │   │   └── storage.rs      # SQLite history
 │   │   └── tests/
 │   └── devnotify-cli/          # `devnotify` binary crate
-│       ├── src/main.rs
+│       ├── src/
+│       │   ├── main.rs         # argv parsing, actions, wiring
+│       │   └── init/           # `devnotify init` wrappers
 │       └── tests/
 ├── Cargo.toml                  # workspace manifest
 └── README.md

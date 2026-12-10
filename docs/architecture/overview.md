@@ -5,12 +5,15 @@ source:
   - Cargo.toml
   - crates/devnotify-core/src/lib.rs
   - crates/devnotify-cli/src/main.rs
+  - crates/devnotify-cli/src/init/mod.rs
 tests:
   - crates/devnotify-core/tests/runner.rs
   - crates/devnotify-core/tests/storage.rs
   - crates/devnotify-cli/tests/cli.rs
+  - crates/devnotify-cli/tests/init.rs
 related:
   - OUM-11
+  - OUM-22
 last_updated: 2026-12-10
 ---
 
@@ -29,8 +32,9 @@ dev-notify/
 └── README.md                  # user-facing documentation
 ```
 
-`devnotify-core` has no dependency on the CLI. The CLI depends only on
-`devnotify-core`; it adds no third-party crates. Dependencies flow one way:
+`devnotify-core` has no dependency on the CLI. The CLI depends on
+`devnotify-core` plus `serde` and `toml` (used only by `devnotify init` to read
+the wrapper config file). Dependencies flow one way:
 
 ```text
 devnotify-cli  ──►  devnotify-core
@@ -44,16 +48,18 @@ devnotify-cli  ──►  devnotify-core
 ## Run flow
 
 1. `main.rs` parses argv into `CliAction`.
-2. For a wrapped command, it builds a `CommandSpec` from argv.
-3. `run_command` spawns the child with inherited stdin and piped stdout/stderr.
+2. `init` is dispatched to `devnotify-cli::init` before any command runs; it
+   prints or installs a shell wrapper block and exits.
+3. For a wrapped command, it builds a `CommandSpec` from argv.
+4. `run_command` spawns the child with inherited stdin and piped stdout/stderr.
    Two threads pump output chunks to a sink; a tee sink feeds the failure excerpt
    ring buffer at the same time.
-4. The child is waited on concurrently with the pumps, so neither stream can
+5. The child is waited on concurrently with the pumps, so neither stream can
    deadlock. Duration is measured with a monotonic `Instant`.
-5. The CLI writes the execution to the SQLite history store (best effort).
-6. `CompletionEvent` is built and passed to the alert policy, which may suppress
+6. The CLI writes the execution to the SQLite history store (best effort).
+7. `CompletionEvent` is built and passed to the alert policy, which may suppress
    the alert or deliver desktop and audio alerts in parallel.
-7. The CLI exits with the child's exit code (clamped to a `u8`).
+8. The CLI exits with the child's exit code (clamped to a `u8`).
 
 ```text
 argv ─► parse ─► run_command ─► stdout/stderr sink ─► terminal
@@ -65,6 +71,8 @@ argv ─► parse ─► run_command ─► stdout/stderr sink ─► terminal
               CompletionEvent ─► alert policy ─► desktop + audio
                       │
                       └──────────────► exit code
+
+argv == "init …" ─► init::run ─► render / install wrapper block ─► exit
 ```
 
 ## Key contracts
@@ -85,11 +93,16 @@ argv ─► parse ─► run_command ─► stdout/stderr sink ─► terminal
 | Data | Location | Override |
 |---|---|---|
 | Execution history | OS local data dir for `devnotify` + `history.db` | `DEVNOTIFY_HISTORY_DB` |
+| Shell-wrapper rules | `%APPDATA%\devnotify\config.toml` (Windows) or `$XDG_CONFIG_HOME/devnotify/config.toml` / `~/.config/devnotify/config.toml` | `DEVNOTIFY_CONFIG` |
 | Notification icons | OS temp dir + `devnotify/success.png` or `failure.png` | — |
 
 The history path comes from `directories::ProjectDirs` with qualifier `dev`,
 organization `devnotify`, application `devnotify`. The exact path is platform
 specific; do not hard-code it in docs or tests.
+
+The wrapper config file is separate from notification settings. A missing file
+means built-in wrapper defaults; installed wrappers bake the rules in, so editing
+the file requires re-running `devnotify init <shell> --install`.
 
 ## Versioning
 
@@ -111,4 +124,5 @@ specific; do not hard-code it in docs or tests.
 - [Assets](assets.md)
 - [Testing](testing.md)
 - [Command wrapping](../features/command-wrapping.md)
+- [Shell wrappers](../features/shell-wrappers.md)
 - [Execution history](../features/execution-history.md)

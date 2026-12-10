@@ -4,13 +4,16 @@ status: implemented
 surface: cli
 source:
   - crates/devnotify-cli/src/main.rs
+  - crates/devnotify-cli/src/init/mod.rs
 tests:
   - crates/devnotify-cli/src/main.rs
   - crates/devnotify-cli/tests/cli.rs
+  - crates/devnotify-cli/tests/init.rs
 related:
   - OUM-11
   - OUM-17
   - OUM-19
+  - OUM-22
 last_updated: 2026-12-10
 ---
 
@@ -27,9 +30,11 @@ the run, and alerts when it finishes.
 devnotify [options] <command...>
 devnotify [options] -- <command...>
 devnotify history [--limit <n>]
+devnotify init [<shell>] [options]
 ```
 
-There are no other subcommands today. `init`, `emit`, and `retry` do not exist.
+`history` and `init` are recognized only as the first argument. `emit` and
+`retry` do not exist.
 
 ## Argument parsing
 
@@ -40,7 +45,7 @@ Parsing is hand-written and order-sensitive:
 2. That token and everything after it become the child command, **including
    anything that looks like a `devnotify` flag**.
 3. `--` forces the end of option parsing; the rest is the child command.
-4. `history` is recognized only as the **first** argument.
+4. `history` and `init` are recognized only as the **first** argument.
 5. Unknown options before the command exit with code `2`.
 6. `-h`/`--help` anywhere before the command prints help and exits `0`.
 
@@ -92,15 +97,36 @@ devnotify history [--limit <n>]
 - Unknown history options and missing/invalid `--limit` values exit `2`.
 - The stored failure excerpt is not printed by `history`.
 
+## `init`
+
+```text
+devnotify init [<shell>] [--install|--yes] [--profile <path>] [--wrap <rule>]...
+```
+
+- Bare `init` starts an interactive wizard; it exits `2` when stdin is not a
+  terminal.
+- `init <shell>` prints the marker-delimited wrapper block to stdout, nothing
+  else. It is safe to eval.
+- `--install` (or `--yes`) edits the shell profile instead of printing.
+- `--profile <path>` overrides the target profile (both modes).
+- `--wrap <rule>` is repeatable and replaces the whole rule set.
+- `init --help` prints init-specific help and exits `0`.
+- Unknown shells, unknown init options, invalid rules, and invalid config files
+  exit `2`; profile I/O failures exit `1`.
+
+Rules, the config file, bypass behavior, and the installer are specified in
+[Shell wrappers](shell-wrappers.md).
+
 ## Exit codes
 
 | Situation | Code |
 |---|---|
 | Child exited `0` | `0` |
 | Child exited non-zero `n` | `n` when `n <= 255`, otherwise `1` |
-| `--help`, `--version`, successful `history` | `0` |
+| `--help`, `--version`, successful `history`/`init` | `0` |
 | Missing command, unknown option, invalid flag value | `2` |
-| Spawn failure, stream failure, history store failure | `1` |
+| Invalid init rule/config/shell, bare `init` without a terminal | `2` |
+| Spawn failure, stream failure, history store failure, profile I/O failure | `1` |
 
 On Unix, a child killed by a signal is reported as `128 + signal` by the runner;
 the CLI then clamps it to a `u8` if necessary.
@@ -117,7 +143,8 @@ the CLI then clamps it to a `u8` if necessary.
 ## Limitations
 
 - No shell-style command string parsing: arguments are passed as a vector.
-- No `--config` flag and no config file.
+- No `--config` flag for `NotifyConfig`; alert settings are flags only. The
+  shell-wrapper rules have their own file (see [Shell wrappers](shell-wrappers.md)).
 - No signal handlers; Ctrl+C behavior is whatever the OS delivers to the process
   group.
 - `history` has no filtering, paging, or excerpt display.
@@ -125,5 +152,6 @@ the CLI then clamps it to a `u8` if necessary.
 ## Related docs
 
 - [Command wrapping](command-wrapping.md)
+- [Shell wrappers](shell-wrappers.md)
 - [Execution history](execution-history.md)
 - [CLI module](../modules/cli/main.md)
