@@ -360,6 +360,36 @@ impl HistoryStore {
         collect_decoded_rows(rows)
     }
 
+    /// Lists the latest event for each `(source, task_id)` pair, newest first.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StorageError`] if the query or row decoding fails.
+    pub fn list_latest_task_events(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<TaskEventRecord>, StorageError> {
+        let limit_i64 = i64::try_from(limit).unwrap_or(i64::MAX);
+        let mut stmt = self.conn.prepare(
+            "SELECT id, event_type, task_id, title, source, cwd, details,
+                    occurred_at_ms, received_at_ms
+             FROM (
+                SELECT id, event_type, task_id, title, source, cwd, details,
+                       occurred_at_ms, received_at_ms,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY source, task_id
+                           ORDER BY received_at_ms DESC, id DESC
+                       ) AS event_rank
+                FROM task_events
+             )
+             WHERE event_rank = 1
+             ORDER BY received_at_ms DESC, id DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map([limit_i64], |row| Ok(map_task_event(row)))?;
+        collect_decoded_rows(rows)
+    }
+
     /// Returns the most recent failed execution, if any exists.
     ///
     /// # Errors
@@ -510,9 +540,28 @@ fn map_row(row: &Row<'_>) -> Result<ExecutionRecord, StorageError> {
     })
 }
 
-fn collect_decoded_rows<I>(rows: I) -> Result<Vec<ExecutionRecord>, StorageError>
+fn map_task_event(row: &Row<'_>) -> Result<TaskEventRecord, StorageError> {
+    let id_str: String = row.get(0)?;
+    let id = Ulid::from_string(&id_str).map_err(|_| StorageError::InvalidRecord {
+        field: "id",
+        value: id_str,
+    })?;
+    Ok(TaskEventRecord {
+        id,
+        event_type: row.get(1)?,
+        task_id: row.get(2)?,
+        title: row.get(3)?,
+        source: row.get(4)?,
+        cwd: row.get(5)?,
+        details: row.get(6)?,
+        occurred_at_ms: row.get(7)?,
+        received_at_ms: row.get(8)?,
+    })
+}
+
+fn collect_decoded_rows<T, I>(rows: I) -> Result<Vec<T>, StorageError>
 where
-    I: Iterator<Item = rusqlite::Result<Result<ExecutionRecord, StorageError>>>,
+    I: Iterator<Item = rusqlite::Result<Result<T, StorageError>>>,
 {
     let mut records = Vec::new();
     for item in rows {

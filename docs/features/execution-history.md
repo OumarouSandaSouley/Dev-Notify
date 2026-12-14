@@ -91,7 +91,9 @@ change the command exit code. A run that fails to spawn is not recorded.
 | `last_failed()` | Most recent row with `status = 'failed'` |
 | `recent_for_command(command, limit)` | Exact command match, newest first |
 
-Only `list_recent` is reachable from the CLI, through `devnotify history`.
+`list_recent` is used by `devnotify history` and the terminal inbox. The inbox
+also calls `list_latest_task_events`, which returns the latest state for every
+`(source, task_id)` pair.
 
 ## Queries and paging
 

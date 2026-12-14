@@ -4,7 +4,7 @@ status: implemented
 source:
   - docs/
   - crates/
-last_updated: 2026-12-10
+last_updated: 2026-12-14
 ---
 
 # devnotify documentation
@@ -35,6 +35,7 @@ docs/
 ├── README.md                 # this index
 ├── features/                 # user-facing behavior
 │   ├── cli.md
+│   ├── terminal-inbox.md
 │   ├── command-wrapping.md
 │   ├── configuration.md
 │   ├── shell-wrappers.md
@@ -57,6 +58,7 @@ docs/
 │   │   └── storage.md
 │   └── cli/
 │       ├── main.md
+│       ├── inbox.md
 │       └── init.md
 ├── architecture/
 │   ├── overview.md
@@ -75,7 +77,8 @@ instead of duplicating content.
 
 | Feature | Status | Primary module | Linear |
 |---|---|---|---|
-| CLI surface | `implemented` | [cli/main](modules/cli/main.md) | OUM-11, OUM-17, OUM-19 |
+| CLI surface | `implemented` | [cli/main](modules/cli/main.md) | OUM-5, OUM-8, OUM-11, OUM-17, OUM-19 |
+| Terminal inbox | `implemented` | [cli/inbox](modules/cli/inbox.md) | OUM-8 |
 | Command wrapping | `implemented` | [runner](modules/core/runner.md) | OUM-12, OUM-17 |
 | Configuration | `partial` | [lib](modules/core/lib.md) | — |
 | Shell wrappers | `implemented` | [cli/init](modules/cli/init.md) | OUM-22 |
@@ -136,7 +139,8 @@ These are real, as of 2026-12-10:
 - `estimate` (rolling baselines, progress, slowdown) is not used by the CLI.
 - `history` only lists recent runs; it does not show the stored failure excerpt in full.
 - History has no retention limit or pruning.
-- No `emit` or `retry` commands yet (tracked in OUM-5, OUM-20).
+- No `retry` command yet (tracked in OUM-20).
+- The terminal inbox has no filtering, command palette, retry, or Markdown copy yet (tracked as follow-up work to OUM-8).
 - Shell wrappers are generated per shell; there is no fish or nushell support,
   and no uninstall flag (delete the managed block instead). Command Prompt is
   supported on Windows via AutoRun.

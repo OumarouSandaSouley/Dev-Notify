@@ -45,6 +45,24 @@ fn devnotify_binary_prints_version_and_help() {
     assert!(help.status.success());
     let help_out = String::from_utf8_lossy(&help.stdout);
     assert!(help_out.contains("Usage:"));
+
+    let ui_help = Command::new(bin)
+        .args(["ui", "--help"])
+        .output()
+        .expect("run devnotify ui --help");
+    assert!(ui_help.status.success());
+    assert!(String::from_utf8_lossy(&ui_help.stdout).contains("keyboard-navigable inbox"));
+}
+
+#[test]
+fn devnotify_ui_requires_an_interactive_terminal() {
+    let bin = env!("CARGO_BIN_EXE_devnotify");
+    let output = Command::new(bin)
+        .arg("ui")
+        .output()
+        .expect("run devnotify ui without a terminal");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("requires an interactive terminal"));
 }
 
 #[test]

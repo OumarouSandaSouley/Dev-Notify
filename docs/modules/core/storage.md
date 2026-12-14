@@ -10,7 +10,8 @@ tests:
 related:
   - OUM-15
   - OUM-19
-last_updated: 2026-12-10
+  - OUM-8
+last_updated: 2026-12-14
 ---
 
 # devnotify-core::storage
@@ -40,6 +41,7 @@ the caller supplies `NewExecution`.
 | `record_execution` | fn | Inserts and returns the decoded record |
 | `record_task_event` | fn | Inserts and returns a task event record |
 | `list_recent` | fn | Newest first, limited |
+| `list_latest_task_events` | fn | Latest event per `(source, task_id)`, newest first |
 | `last_failed` | fn | Most recent failed row |
 | `recent_for_command` | fn | Exact command match, newest first |
 | `system_time_to_unix_ms` | fn | UTC epoch milliseconds; pre-epoch is negative |

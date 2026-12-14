@@ -25,6 +25,7 @@ Builds, tests, installs and Docker builds take time. Instead of staring at the t
 - **Success vs failure** — based on the exit code (`0` = success, anything else = failure)
 - **Failure excerpt** — the last 30 clean output lines are kept; the most relevant line appears in the failure notification
 - **Execution history** — every completed run is saved to embedded SQLite and listed with `devnotify history`
+- **Terminal inbox** — browse recent running, failed, and completed tasks with `devnotify ui`
 - **Shell wrappers** — `devnotify init` generates bash, zsh, and PowerShell wrappers so `npm install` notifies without typing `devnotify` first
 - **Noise controls** — opt into suppressing quick successes or alerts while the terminal is focused
 - **Exit code passthrough** — scripts and CI keep working as before
@@ -71,6 +72,12 @@ Then check what ran:
 devnotify history
 ```
 
+Open the keyboard-navigable task inbox with:
+
+```bash
+devnotify ui
+```
+
 To stop typing `devnotify` for common commands, install a shell wrapper (see
 [Shell wrappers](#shell-wrappers)):
 
@@ -84,6 +91,8 @@ devnotify init bash --install       # or: devnotify init powershell --install
 devnotify [options] <command...>
 devnotify [options] -- <command...>
 devnotify history [--limit <n>]
+devnotify emit < event.json
+devnotify ui
 devnotify init [<shell>] [options]
 ```
 
