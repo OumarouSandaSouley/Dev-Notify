@@ -16,6 +16,7 @@ related:
   - OUM-17
   - OUM-19
   - OUM-8
+  - OUM-20
   - OUM-22
 last_updated: 2026-12-14
 ---
@@ -38,11 +39,13 @@ enum CliAction {
     InitHelp,
     EmitHelp,
     UiHelp,
+    RetryHelp,
     MissingCommand,
     InvalidFlag(String),
     History { limit: usize },
     Init(init::InitOptions),
     Ui,
+    Retry,
     Run { config: NotifyConfig, cmd: Vec<String> },
 }
 ```
@@ -58,6 +61,8 @@ enum CliAction {
 - `emit` is recognized only at index `0`; it reads one JSON event from stdin
   and stores it separately from command execution history.
 - `ui` is recognized only at index `0` and delegated to `inbox::run`.
+- `retry` is recognized only at index `0` and reruns the most recent failed
+  command using its saved working directory and argv when available.
 - `init` is recognized only at index `0` and delegated to `parse_init_args`.
 - Any other token starts the child command at that index.
 - Unknown `-…` options return `InvalidFlag`.
@@ -82,8 +87,10 @@ init` as a child command.
 | `InitHelp` | Prints `devnotify init` help to stdout, exit `0` |
 | `EmitHelp` | Prints `devnotify emit` help to stdout, exit `0` |
 | `UiHelp` | Prints `devnotify ui` help to stdout, exit `0` |
+| `RetryHelp` | Prints `devnotify retry` help to stdout, exit `0` |
 | `Emit` | Validates a JSON event from stdin and persists it, exit `0` on success |
 | `Ui` | Shows recent task states in a keyboard-navigable inbox |
+| `Retry` | Reruns the last failed command and records the retry |
 | `MissingCommand` | Prints help to stderr, exit `2` |
 | `InvalidFlag` | Prints `devnotify: <msg>` to stderr, exit `2` |
 | `History` | Opens the store and prints rows, exit `0` or `1` |

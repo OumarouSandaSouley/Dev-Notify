@@ -11,7 +11,8 @@ tests:
 related:
   - OUM-15
   - OUM-19
-last_updated: 2026-12-10
+  - OUM-20
+last_updated: 2026-12-14
 ---
 
 # Execution history
@@ -25,7 +26,7 @@ it took, and whether it failed.
 
 - Embedded SQLite via `rusqlite` with the `bundled` feature.
 - Command executions use the `executions` table; externally emitted task events
-  use a separate `task_events` table. The current schema version is `2` in
+  use a separate `task_events` table. The current schema version is `3` in
   `PRAGMA user_version`.
 - WAL journal mode, `synchronous = NORMAL`, `busy_timeout = 5000 ms`,
   `foreign_keys = ON`.
@@ -36,6 +37,9 @@ it took, and whether it failed.
 directory, optional details, event timestamp, and receipt timestamp. Its event
 types are constrained to `task.started`, `task.completed`, and `task.failed`.
 Task events are not command execution records and do not appear in `history`.
+Command rows also store the original argv as JSON in nullable
+`command_argv_json`, allowing `devnotify retry` to preserve argument boundaries.
+Rows created before schema version 3 have no saved argv.
 
 ### Schema
 
@@ -49,7 +53,8 @@ CREATE TABLE executions (
     duration_ms     INTEGER NOT NULL,
     failure_excerpt TEXT,                        -- only for failures
     started_at_ms   INTEGER NOT NULL,
-    finished_at_ms  INTEGER NOT NULL
+    finished_at_ms  INTEGER NOT NULL,
+    command_argv_json TEXT                    -- nullable original argv as JSON
 );
 
 CREATE INDEX idx_executions_started_at
@@ -79,6 +84,7 @@ The CLI records a run only after `run_command` returns `Ok`:
 - Monotonic duration in milliseconds.
 - Failure excerpt, if any.
 - Wall-clock start and finish times.
+- Original argv, saved as JSON for accurate retries.
 
 Write failures print `devnotify: warning: failed to save history: …` and do not
 change the command exit code. A run that fails to spawn is not recorded.
@@ -113,9 +119,9 @@ also calls `list_latest_task_events`, which returns the latest state for every
 ## Migration
 
 `migrate` runs inside a transaction and sets `user_version` to the current
-schema version. Versions `>= 2` are left untouched; version `1` gains the
-`task_events` table and indexes. Future schema changes need a new version
-branch and a migration check against an existing database.
+schema version. Versions `>= 3` are left untouched; older versions gain the
+task event table and then the nullable argv column. Future schema changes need
+a new version branch and a migration check against an existing database.
 
 ## Limitations
 

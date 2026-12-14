@@ -13,7 +13,7 @@ use ulid::Ulid;
 use crate::runner::RunResult;
 use crate::ExecutionStatus;
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 
 /// Errors returned by [`HistoryStore`] initialization, migration, or queries.
 #[derive(Debug)]
@@ -29,6 +29,8 @@ pub enum StorageError {
     },
     /// SQLite database or query error.
     Sqlite(rusqlite::Error),
+    /// Failed to serialize the original command arguments for retry.
+    SerializeCommandArgs(serde_json::Error),
     /// Stored column value could not be parsed into the expected domain type.
     InvalidRecord {
         /// Column/field name.
@@ -52,6 +54,9 @@ impl fmt::Display for StorageError {
                 )
             }
             Self::Sqlite(err) => write!(f, "sqlite error: {err}"),
+            Self::SerializeCommandArgs(err) => {
+                write!(f, "failed to serialize command arguments: {err}")
+            }
             Self::InvalidRecord { field, value } => {
                 write!(f, "invalid stored value for '{field}': '{value}'")
             }
@@ -65,6 +70,7 @@ impl std::error::Error for StorageError {
             Self::DataDirUnavailable | Self::InvalidRecord { .. } => None,
             Self::CreateDir { source, .. } => Some(source),
             Self::Sqlite(err) => Some(err),
+            Self::SerializeCommandArgs(err) => Some(err),
         }
     }
 }
@@ -272,16 +278,33 @@ impl HistoryStore {
     ///
     /// Returns [`StorageError::Sqlite`] if inserting the row fails.
     pub fn record_execution(&self, entry: &NewExecution) -> Result<ExecutionRecord, StorageError> {
+        self.record_execution_with_args(entry, None)
+    }
+
+    /// Records an execution and its original argv for lossless retries.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StorageError`] if argument serialization or the insert fails.
+    pub fn record_execution_with_args(
+        &self,
+        entry: &NewExecution,
+        command_argv: Option<&[String]>,
+    ) -> Result<ExecutionRecord, StorageError> {
         let id = Ulid::generate();
         let id_str = id.to_string();
         let status_str = status_to_str(entry.status);
         let duration_i64 = i64::try_from(entry.duration_ms).unwrap_or(i64::MAX);
+        let command_argv_json = command_argv
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(StorageError::SerializeCommandArgs)?;
 
         self.conn.execute(
             "INSERT INTO executions (
                 id, command, cwd, status, exit_code, duration_ms,
-                failure_excerpt, started_at_ms, finished_at_ms
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                failure_excerpt, started_at_ms, finished_at_ms, command_argv_json
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 id_str,
                 entry.command,
@@ -292,6 +315,7 @@ impl HistoryStore {
                 entry.failure_excerpt,
                 entry.started_at_ms,
                 entry.finished_at_ms,
+                command_argv_json,
             ],
         )?;
 
@@ -396,16 +420,31 @@ impl HistoryStore {
     ///
     /// Returns [`StorageError`] if the query or row decoding fails.
     pub fn last_failed(&self) -> Result<Option<ExecutionRecord>, StorageError> {
+        Ok(self
+            .last_failed_with_args()?
+            .map(|(record, _command_argv)| record))
+    }
+
+    /// Returns the latest failure and its saved argv, if one is available.
+    /// Older rows may not have saved argv and return `None` for that value.
+    pub fn last_failed_with_args(
+        &self,
+    ) -> Result<Option<(ExecutionRecord, Option<Vec<String>>)>, StorageError> {
         let mut stmt = self.conn.prepare(
             "SELECT id, command, cwd, status, exit_code, duration_ms,
-                    failure_excerpt, started_at_ms, finished_at_ms
+                    failure_excerpt, started_at_ms, finished_at_ms, command_argv_json
              FROM executions
              WHERE status = 'failed'
              ORDER BY started_at_ms DESC, id DESC
              LIMIT 1",
         )?;
-        let row = stmt.query_row([], |row| Ok(map_row(row))).optional()?;
-        row.transpose()
+        let row = stmt
+            .query_row([], |row| Ok((map_row(row), map_command_argv(row, 9))))
+            .optional()?;
+        match row {
+            Some((record, command_argv)) => Ok(Some((record?, command_argv?))),
+            None => Ok(None),
+        }
     }
 
     /// Returns up to `limit` recent executions for an exact `command`, newest first.
@@ -489,6 +528,9 @@ fn migrate(conn: &mut Connection) -> Result<(), StorageError> {
                 ON task_events (task_id, occurred_at_ms DESC, id DESC);",
         )?;
     }
+    if version < 3 {
+        tx.execute_batch("ALTER TABLE executions ADD COLUMN command_argv_json TEXT;")?;
+    }
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     tx.commit()?;
     Ok(())
@@ -538,6 +580,18 @@ fn map_row(row: &Row<'_>) -> Result<ExecutionRecord, StorageError> {
         started_at_ms: row.get(7)?,
         finished_at_ms: row.get(8)?,
     })
+}
+
+fn map_command_argv(row: &Row<'_>, index: usize) -> Result<Option<Vec<String>>, StorageError> {
+    let Some(raw) = row.get::<_, Option<String>>(index)? else {
+        return Ok(None);
+    };
+    serde_json::from_str(&raw)
+        .map(Some)
+        .map_err(|_| StorageError::InvalidRecord {
+            field: "command_argv_json",
+            value: raw,
+        })
 }
 
 fn map_task_event(row: &Row<'_>) -> Result<TaskEventRecord, StorageError> {
