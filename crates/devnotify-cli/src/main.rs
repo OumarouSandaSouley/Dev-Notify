@@ -1,6 +1,8 @@
 //! Entrypoint for the `devnotify` CLI binary.
 
-use std::io::{self, Write};
+mod init;
+
+use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime};
 
@@ -16,11 +18,13 @@ const DEFAULT_HISTORY_LIMIT: usize = 20;
 enum CliAction {
     Help,
     Version,
+    InitHelp,
     MissingCommand,
     InvalidFlag(String),
     History {
         limit: usize,
     },
+    Init(init::InitOptions),
     Run {
         config: NotifyConfig,
         cmd: Vec<String>,
@@ -75,6 +79,9 @@ where
             "history" if idx == 0 => {
                 return parse_history_args(&args[1..]);
             }
+            "init" if idx == 0 => {
+                return parse_init_args(&args[1..]);
+            }
             other if other.starts_with('-') => {
                 return CliAction::InvalidFlag(format!("unknown option: '{other}'"));
             }
@@ -116,12 +123,20 @@ fn parse_history_args(args: &[String]) -> CliAction {
     CliAction::History { limit }
 }
 
+fn parse_init_args(args: &[String]) -> CliAction {
+    match init::parse_args(args) {
+        Ok(init::InitRequest::Help) => CliAction::InitHelp,
+        Ok(init::InitRequest::Run(options)) => CliAction::Init(options),
+        Err(message) => CliAction::InvalidFlag(message),
+    }
+}
+
 fn format_help() -> String {
     let defaults = NotifyConfig::default();
     format!(
         "devnotify {CLI_VERSION} (core {CORE_VERSION})\n\
          Get notified when long-running commands finish.\n\n\
-         Usage:\n  devnotify [options] [--] <command...>\n  devnotify history [--limit <n>]\n\n\
+         Usage:\n  devnotify [options] [--] <command...>\n  devnotify history [--limit <n>]\n  devnotify init [<shell>] [options]\n\n\
          Options:\n  \
            --sound / --no-sound                             Enable or disable audio chime\n  \
            --desktop / --no-desktop                         Enable or disable desktop toast\n  \
@@ -129,7 +144,8 @@ fn format_help() -> String {
            --suppress-quick-success / --no-suppress-...     Suppress successes under min-duration\n  \
            --suppress-when-focused / --no-suppress-...      Suppress alerts when terminal is focused\n  \
            -h, --help                                       Show help\n  \
-           -V, --version                                    Show version",
+           -V, --version                                    Show version\n\n\
+         Run 'devnotify init --help' for shell wrapper options.",
         defaults.min_duration.as_secs(),
     )
 }
@@ -212,6 +228,7 @@ where
     match parse_args(args) {
         CliAction::Help => write_stdout_line(out, &format_help()),
         CliAction::Version => write_stdout_line(out, &format_version()),
+        CliAction::InitHelp => write_stdout_line(out, &init::format_help()),
         CliAction::MissingCommand => {
             let _ = writeln!(err, "{}", format_help());
             ExitCode::from(2)
@@ -221,6 +238,7 @@ where
             ExitCode::from(2)
         }
         CliAction::History { limit } => run_history(limit, out, err),
+        CliAction::Init(options) => init::run(options, io::stdin().is_terminal(), out, err),
         CliAction::Run { config, cmd } => {
             let command_label = cmd.join(" ");
             let spec = match CommandSpec::from_argv(cmd) {
@@ -328,6 +346,29 @@ mod tests {
     }
 
     #[test]
+    fn parses_init_requests_and_rejects_unknown_shells() {
+        assert_eq!(
+            parse_args(["init".to_owned(), "--help".to_owned()]),
+            CliAction::InitHelp
+        );
+        assert_eq!(
+            parse_args(["init".to_owned(), "bash".to_owned()]),
+            CliAction::Init(init::InitOptions {
+                shell: Some(init::Shell::Bash),
+                ..init::InitOptions::default()
+            })
+        );
+        assert!(matches!(
+            parse_args(["init".to_owned(), "fish".to_owned()]),
+            CliAction::InvalidFlag(_)
+        ));
+        assert!(matches!(
+            parse_args(["init".to_owned(), "--bogus".to_owned()]),
+            CliAction::InvalidFlag(_)
+        ));
+    }
+
+    #[test]
     fn help_and_version_output_include_core_version() {
         let mut out = Vec::new();
         let mut err = Vec::new();
@@ -345,6 +386,7 @@ mod tests {
         let help = String::from_utf8(out).expect("utf8 output");
         assert!(help.contains("Usage:"));
         assert!(help.contains("history"));
+        assert!(help.contains("init"));
         assert!(help.contains(CORE_VERSION));
         assert!(err.is_empty());
     }
