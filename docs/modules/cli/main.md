@@ -21,9 +21,10 @@ last_updated: 2026-12-10
 
 ## Responsibility
 
-The entire binary: parse argv, run one of four actions (help, version, history,
-init, or wrapped command), wire core services, and map results to exit codes. No
-third-party crates are used (wrapper init uses `serde`/`toml` internally).
+The entire binary: parse argv, run help, version, history, task-event emit,
+shell init, or a wrapped command, wire core services, and map results to exit
+codes. The CLI uses `serde`/`toml` for init configuration and `serde_json` for
+task event input.
 
 ## Internal model
 
@@ -48,6 +49,8 @@ enum CliAction {
 - `--` ends option parsing; the remainder is the child command.
 - `history` is recognized only at index `0` and delegated to
   `parse_history_args`.
+- `emit` is recognized only at index `0`; it reads one JSON event from stdin
+  and stores it separately from command execution history.
 - `init` is recognized only at index `0` and delegated to `parse_init_args`.
 - Any other token starts the child command at that index.
 - Unknown `-…` options return `InvalidFlag`.
@@ -70,6 +73,8 @@ init` as a child command.
 | `Help` | Prints help to stdout, exit `0` |
 | `Version` | Prints `devnotify <cli> (core <core>)`, exit `0` |
 | `InitHelp` | Prints `devnotify init` help to stdout, exit `0` |
+| `EmitHelp` | Prints `devnotify emit` help to stdout, exit `0` |
+| `Emit` | Validates a JSON event from stdin and persists it, exit `0` on success |
 | `MissingCommand` | Prints help to stderr, exit `2` |
 | `InvalidFlag` | Prints `devnotify: <msg>` to stderr, exit `2` |
 | `History` | Opens the store and prints rows, exit `0` or `1` |
