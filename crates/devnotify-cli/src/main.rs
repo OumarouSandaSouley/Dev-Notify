@@ -1,5 +1,6 @@
 //! Entrypoint for the `devnotify` CLI binary.
 
+mod inbox;
 mod init;
 
 use std::io::{self, IsTerminal, Read, Write};
@@ -23,6 +24,7 @@ enum CliAction {
     Version,
     InitHelp,
     EmitHelp,
+    UiHelp,
     MissingCommand,
     InvalidFlag(String),
     History {
@@ -30,6 +32,7 @@ enum CliAction {
     },
     Init(init::InitOptions),
     Emit,
+    Ui,
     Run {
         config: NotifyConfig,
         cmd: Vec<String>,
@@ -87,6 +90,9 @@ where
             "emit" if idx == 0 => {
                 return parse_emit_args(&args[1..]);
             }
+            "ui" if idx == 0 => {
+                return parse_ui_args(&args[1..]);
+            }
             "init" if idx == 0 => {
                 return parse_init_args(&args[1..]);
             }
@@ -113,6 +119,14 @@ fn parse_emit_args(args: &[String]) -> CliAction {
         _ => CliAction::InvalidFlag(
             "emit accepts no arguments; pass one JSON event on stdin".to_owned(),
         ),
+    }
+}
+
+fn parse_ui_args(args: &[String]) -> CliAction {
+    match args {
+        [] => CliAction::Ui,
+        [arg] if arg == "-h" || arg == "--help" => CliAction::UiHelp,
+        _ => CliAction::InvalidFlag("ui accepts no arguments".to_owned()),
     }
 }
 
@@ -155,6 +169,7 @@ fn format_help() -> String {
         "devnotify {CLI_VERSION} (core {CORE_VERSION})\n\
          Get notified when long-running commands finish.\n\n\
          Usage:\n  devnotify [options] [--] <command...>\n  devnotify history [--limit <n>]\n  devnotify emit < event.json\n  devnotify init [<shell>] [options]\n\n\
+         Task inbox:\n  devnotify ui\n\n\
          Options:\n  \
            --sound / --no-sound                             Enable or disable audio chime\n  \
            --desktop / --no-desktop                         Enable or disable desktop toast\n  \
@@ -185,6 +200,10 @@ fn format_emit_help() -> &'static str {
         "  printf '%s' '{\"type\":\"task.completed\",\"task_id\":\"abc123\",",
         "\"title\":\"Tests\",\"source\":\"claude-code\"}' | devnotify emit"
     )
+}
+
+fn format_ui_help() -> &'static str {
+    "Usage: devnotify ui\n\nOpen a keyboard-navigable inbox of recent running, failed, and completed tasks.\nUse the arrow keys to move, Enter to view details, or Esc to quit."
 }
 
 fn format_version() -> String {
@@ -390,6 +409,7 @@ where
         CliAction::Version => write_stdout_line(out, &format_version()),
         CliAction::InitHelp => write_stdout_line(out, &init::format_help()),
         CliAction::EmitHelp => write_stdout_line(out, format_emit_help()),
+        CliAction::UiHelp => write_stdout_line(out, format_ui_help()),
         CliAction::MissingCommand => {
             let _ = writeln!(err, "{}", format_help());
             ExitCode::from(2)
@@ -400,6 +420,7 @@ where
         }
         CliAction::History { limit } => run_history(limit, out, err),
         CliAction::Emit => run_emit(&mut io::stdin(), err),
+        CliAction::Ui => inbox::run(err),
         CliAction::Init(options) => init::run(options, io::stdin().is_terminal(), out, err),
         CliAction::Run { config, cmd } => {
             let command_label = cmd.join(" ");
@@ -479,6 +500,15 @@ mod tests {
             parse_args(["history".to_owned(), "--limit".to_owned(), "5".to_owned()]),
             CliAction::History { limit: 5 }
         );
+        assert_eq!(parse_args(["ui".to_owned()]), CliAction::Ui);
+        assert_eq!(
+            parse_args(["ui".to_owned(), "--help".to_owned()]),
+            CliAction::UiHelp
+        );
+        assert!(matches!(
+            parse_args(["ui".to_owned(), "--filter".to_owned()]),
+            CliAction::InvalidFlag(_)
+        ));
         assert_eq!(
             parse_args(["--".to_owned(), "-V".to_owned()]),
             CliAction::Run {
@@ -548,6 +578,7 @@ mod tests {
         let help = String::from_utf8(out).expect("utf8 output");
         assert!(help.contains("Usage:"));
         assert!(help.contains("history"));
+        assert!(help.contains("ui"));
         assert!(help.contains("init"));
         assert!(help.contains(CORE_VERSION));
         assert!(err.is_empty());

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::time::{Duration, UNIX_EPOCH};
 
 use devnotify_core::{
-    system_time_to_unix_ms, ExecutionStatus, HistoryStore, NewExecution, RunResult,
+    system_time_to_unix_ms, ExecutionStatus, HistoryStore, NewExecution, NewTaskEvent, RunResult,
 };
 use ulid::Ulid;
 
@@ -182,6 +182,52 @@ fn builds_new_execution_from_run_result_and_system_times() {
     assert_eq!(entry.failure_excerpt, None);
     assert_eq!(entry.started_at_ms, system_time_to_unix_ms(started));
     assert_eq!(entry.finished_at_ms, system_time_to_unix_ms(finished));
+}
+
+#[test]
+fn lists_only_latest_task_event_per_source_and_task_id() {
+    let dir = TempDir::new("devnotify-inbox-events");
+    let store = HistoryStore::open(dir.db_path()).expect("open store");
+    let event = |event_type: &str, task_id: &str, source: &str, time: i64| NewTaskEvent {
+        event_type: event_type.to_owned(),
+        task_id: task_id.to_owned(),
+        title: format!("{source} {task_id}"),
+        source: source.to_owned(),
+        cwd: "/workspace".to_owned(),
+        details: None,
+        occurred_at_ms: time,
+        received_at_ms: time,
+    };
+
+    store
+        .record_task_event(&event("task.started", "task-1", "claude-code", 100))
+        .expect("record start");
+    store
+        .record_task_event(&event("task.completed", "task-1", "claude-code", 200))
+        .expect("record completion");
+    store
+        .record_task_event(&event("task.started", "task-1", "cursor", 300))
+        .expect("record other source");
+    store
+        .record_task_event(&event("task.failed", "task-2", "claude-code", 400))
+        .expect("record failure");
+
+    let latest = store
+        .list_latest_task_events(10)
+        .expect("list latest task events");
+    assert_eq!(latest.len(), 3);
+    assert_eq!(latest[0].task_id, "task-2");
+    assert_eq!(latest[0].event_type, "task.failed");
+    assert_eq!(latest[1].task_id, "task-1");
+    assert_eq!(latest[1].source, "cursor");
+    assert_eq!(latest[1].event_type, "task.started");
+    assert_eq!(latest[2].task_id, "task-1");
+    assert_eq!(latest[2].source, "claude-code");
+    assert_eq!(latest[2].event_type, "task.completed");
+    assert!(store
+        .list_recent(10)
+        .expect("execution list remains separate")
+        .is_empty());
 }
 
 #[test]
