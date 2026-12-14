@@ -2,29 +2,34 @@
 
 mod init;
 
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, IsTerminal, Read, Write};
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime};
 
 use devnotify_core::{
-    deliver_native_alert_with_policy, run_command, CommandSpec, CompletionEvent, ExecutionStatus,
-    HistoryStore, NewExecution, NotifyConfig, OutputSink, StdStreamSink, CORE_VERSION,
+    deliver_native_alert_with_policy, run_command, system_time_to_unix_ms, CommandSpec,
+    CompletionEvent, ExecutionStatus, HistoryStore, NewExecution, NewTaskEvent, NotifyConfig,
+    OutputSink, StdStreamSink, CORE_VERSION,
 };
+use serde::Deserialize;
 
 const CLI_VERSION: &str = env!("CARGO_PKG_VERSION");
 const DEFAULT_HISTORY_LIMIT: usize = 20;
+const MAX_EVENT_INPUT_BYTES: u64 = 1024 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
 enum CliAction {
     Help,
     Version,
     InitHelp,
+    EmitHelp,
     MissingCommand,
     InvalidFlag(String),
     History {
         limit: usize,
     },
     Init(init::InitOptions),
+    Emit,
     Run {
         config: NotifyConfig,
         cmd: Vec<String>,
@@ -79,6 +84,9 @@ where
             "history" if idx == 0 => {
                 return parse_history_args(&args[1..]);
             }
+            "emit" if idx == 0 => {
+                return parse_emit_args(&args[1..]);
+            }
             "init" if idx == 0 => {
                 return parse_init_args(&args[1..]);
             }
@@ -96,6 +104,16 @@ where
     }
 
     CliAction::MissingCommand
+}
+
+fn parse_emit_args(args: &[String]) -> CliAction {
+    match args {
+        [] => CliAction::Emit,
+        [arg] if arg == "-h" || arg == "--help" => CliAction::EmitHelp,
+        _ => CliAction::InvalidFlag(
+            "emit accepts no arguments; pass one JSON event on stdin".to_owned(),
+        ),
+    }
 }
 
 fn parse_history_args(args: &[String]) -> CliAction {
@@ -136,7 +154,7 @@ fn format_help() -> String {
     format!(
         "devnotify {CLI_VERSION} (core {CORE_VERSION})\n\
          Get notified when long-running commands finish.\n\n\
-         Usage:\n  devnotify [options] [--] <command...>\n  devnotify history [--limit <n>]\n  devnotify init [<shell>] [options]\n\n\
+         Usage:\n  devnotify [options] [--] <command...>\n  devnotify history [--limit <n>]\n  devnotify emit < event.json\n  devnotify init [<shell>] [options]\n\n\
          Options:\n  \
            --sound / --no-sound                             Enable or disable audio chime\n  \
            --desktop / --no-desktop                         Enable or disable desktop toast\n  \
@@ -147,6 +165,25 @@ fn format_help() -> String {
            -V, --version                                    Show version\n\n\
          Run 'devnotify init --help' for shell wrapper options.",
         defaults.min_duration.as_secs(),
+    )
+}
+
+fn format_emit_help() -> &'static str {
+    concat!(
+        "Usage: devnotify emit < event.json\n\n",
+        "Accept one JSON task event on stdin and save it locally.\n\n",
+        "Required fields:\n",
+        "  type       task.started, task.completed, or task.failed\n",
+        "  task_id    Stable identifier supplied by the caller\n",
+        "  title      Human-readable task title\n",
+        "  source     Tool or script name\n\n",
+        "Optional fields:\n",
+        "  cwd          Working directory (defaults to the current directory)\n",
+        "  timestamp_ms Event time in Unix epoch milliseconds (defaults to now)\n",
+        "  details      Additional context, such as a failure explanation\n\n",
+        "Example:\n",
+        "  printf '%s' '{\"type\":\"task.completed\",\"task_id\":\"abc123\",",
+        "\"title\":\"Tests\",\"source\":\"claude-code\"}' | devnotify emit"
     )
 }
 
@@ -219,6 +256,129 @@ fn run_history<WOut: Write, WErr: Write>(limit: usize, out: &mut WOut, err: &mut
     ExitCode::SUCCESS
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EmitPayload {
+    #[serde(rename = "type")]
+    event_type: String,
+    task_id: String,
+    title: String,
+    source: String,
+    cwd: Option<String>,
+    timestamp_ms: Option<i64>,
+    details: Option<String>,
+}
+
+fn non_empty_field(name: &str, value: &str) -> Result<(), String> {
+    if value.trim().is_empty() {
+        return Err(format!("field '{name}' must not be empty"));
+    }
+    if value.len() > 4096 {
+        return Err(format!("field '{name}' exceeds the 4096-byte limit"));
+    }
+    Ok(())
+}
+
+fn run_emit<R: Read, WErr: Write>(input: &mut R, err: &mut WErr) -> ExitCode {
+    let mut bytes = Vec::new();
+    if let Err(error) = input
+        .take(MAX_EVENT_INPUT_BYTES + 1)
+        .read_to_end(&mut bytes)
+    {
+        let _ = writeln!(
+            err,
+            "devnotify: failed to read task event from stdin: {error}"
+        );
+        return ExitCode::FAILURE;
+    }
+    if bytes.len() as u64 > MAX_EVENT_INPUT_BYTES {
+        let _ = writeln!(
+            err,
+            "devnotify: invalid task event: input exceeds the 1 MiB limit"
+        );
+        return ExitCode::from(2);
+    }
+
+    let payload: EmitPayload = match serde_json::from_slice(&bytes) {
+        Ok(payload) => payload,
+        Err(error) => {
+            let _ = writeln!(err, "devnotify: invalid task event JSON: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    if !matches!(
+        payload.event_type.as_str(),
+        "task.started" | "task.completed" | "task.failed"
+    ) {
+        let _ = writeln!(err, "devnotify: invalid task event type '{}'; expected task.started, task.completed, or task.failed", payload.event_type);
+        return ExitCode::from(2);
+    }
+    for (name, value) in [
+        ("task_id", payload.task_id.as_str()),
+        ("title", payload.title.as_str()),
+        ("source", payload.source.as_str()),
+    ] {
+        if let Err(message) = non_empty_field(name, value) {
+            let _ = writeln!(err, "devnotify: invalid task event: {message}");
+            return ExitCode::from(2);
+        }
+    }
+    if let Some(cwd) = &payload.cwd {
+        if let Err(message) = non_empty_field("cwd", cwd) {
+            let _ = writeln!(err, "devnotify: invalid task event: {message}");
+            return ExitCode::from(2);
+        }
+    }
+    if let Some(details) = &payload.details {
+        if details.len() > 64 * 1024 {
+            let _ = writeln!(
+                err,
+                "devnotify: invalid task event: field 'details' exceeds the 65536-byte limit"
+            );
+            return ExitCode::from(2);
+        }
+    }
+
+    let cwd = match payload.cwd {
+        Some(cwd) => cwd,
+        None => match std::env::current_dir() {
+            Ok(cwd) => cwd.to_string_lossy().into_owned(),
+            Err(error) => {
+                let _ = writeln!(
+                    err,
+                    "devnotify: failed to determine current directory: {error}"
+                );
+                return ExitCode::FAILURE;
+            }
+        },
+    };
+    let received_at_ms = system_time_to_unix_ms(SystemTime::now());
+    let event = NewTaskEvent {
+        event_type: payload.event_type,
+        task_id: payload.task_id,
+        title: payload.title,
+        source: payload.source,
+        cwd,
+        details: payload.details,
+        occurred_at_ms: payload.timestamp_ms.unwrap_or(received_at_ms),
+        received_at_ms,
+    };
+    let store = match HistoryStore::open_default() {
+        Ok(store) => store,
+        Err(error) => {
+            let _ = writeln!(err, "devnotify: failed to open event store: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match store.record_task_event(&event) {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(error) => {
+            let _ = writeln!(err, "devnotify: failed to save task event: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn run<I, WOut, WErr>(args: I, out: &mut WOut, err: &mut WErr, sink: &dyn OutputSink) -> ExitCode
 where
     I: IntoIterator<Item = String>,
@@ -229,6 +389,7 @@ where
         CliAction::Help => write_stdout_line(out, &format_help()),
         CliAction::Version => write_stdout_line(out, &format_version()),
         CliAction::InitHelp => write_stdout_line(out, &init::format_help()),
+        CliAction::EmitHelp => write_stdout_line(out, format_emit_help()),
         CliAction::MissingCommand => {
             let _ = writeln!(err, "{}", format_help());
             ExitCode::from(2)
@@ -238,6 +399,7 @@ where
             ExitCode::from(2)
         }
         CliAction::History { limit } => run_history(limit, out, err),
+        CliAction::Emit => run_emit(&mut io::stdin(), err),
         CliAction::Init(options) => init::run(options, io::stdin().is_terminal(), out, err),
         CliAction::Run { config, cmd } => {
             let command_label = cmd.join(" ");

@@ -13,7 +13,7 @@ use ulid::Ulid;
 use crate::runner::RunResult;
 use crate::ExecutionStatus;
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 /// Errors returned by [`HistoryStore`] initialization, migration, or queries.
 #[derive(Debug)]
@@ -142,6 +142,50 @@ pub struct ExecutionRecord {
     pub finished_at_ms: i64,
 }
 
+/// Input payload for recording an event emitted by an external task runner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewTaskEvent {
+    /// Event type, such as `task.started`, `task.completed`, or `task.failed`.
+    pub event_type: String,
+    /// Stable task identifier supplied by the emitting tool.
+    pub task_id: String,
+    /// Human-readable task title.
+    pub title: String,
+    /// Name of the emitting integration or script.
+    pub source: String,
+    /// Working directory associated with the task.
+    pub cwd: String,
+    /// Optional additional context, such as a failure explanation.
+    pub details: Option<String>,
+    /// Event time as Unix epoch milliseconds; defaults to receipt time.
+    pub occurred_at_ms: i64,
+    /// Time DevNotify received the event as Unix epoch milliseconds.
+    pub received_at_ms: i64,
+}
+
+/// Persisted task event returned by [`HistoryStore`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskEventRecord {
+    /// Unique sortable ULID primary key.
+    pub id: Ulid,
+    /// Event type.
+    pub event_type: String,
+    /// Stable task identifier supplied by the emitting tool.
+    pub task_id: String,
+    /// Human-readable task title.
+    pub title: String,
+    /// Name of the emitting integration or script.
+    pub source: String,
+    /// Working directory associated with the task.
+    pub cwd: String,
+    /// Optional additional context.
+    pub details: Option<String>,
+    /// Event time as Unix epoch milliseconds.
+    pub occurred_at_ms: i64,
+    /// Receipt time as Unix epoch milliseconds.
+    pub received_at_ms: i64,
+}
+
 /// Embedded SQLite store for local command execution history.
 #[derive(Debug)]
 pub struct HistoryStore {
@@ -264,6 +308,40 @@ impl HistoryStore {
         })
     }
 
+    /// Generates a new ULID and persists `event` in the `task_events` table.
+    pub fn record_task_event(&self, event: &NewTaskEvent) -> Result<TaskEventRecord, StorageError> {
+        let id = Ulid::generate();
+        let id_str = id.to_string();
+        self.conn.execute(
+            "INSERT INTO task_events (
+                id, event_type, task_id, title, source, cwd, details,
+                occurred_at_ms, received_at_ms
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                id_str,
+                event.event_type,
+                event.task_id,
+                event.title,
+                event.source,
+                event.cwd,
+                event.details,
+                event.occurred_at_ms,
+                event.received_at_ms,
+            ],
+        )?;
+        Ok(TaskEventRecord {
+            id,
+            event_type: event.event_type.clone(),
+            task_id: event.task_id.clone(),
+            title: event.title.clone(),
+            source: event.source.clone(),
+            cwd: event.cwd.clone(),
+            details: event.details.clone(),
+            occurred_at_ms: event.occurred_at_ms,
+            received_at_ms: event.received_at_ms,
+        })
+    }
+
     /// Lists up to `limit` saved executions ordered newest first.
     ///
     /// # Errors
@@ -360,6 +438,25 @@ fn migrate(conn: &mut Connection) -> Result<(), StorageError> {
                 ON executions (started_at_ms DESC, id DESC);
             CREATE INDEX IF NOT EXISTS idx_executions_command_started_at
                 ON executions (command, started_at_ms DESC, id DESC);",
+        )?;
+    }
+    if version < 2 {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS task_events (
+                id              TEXT PRIMARY KEY NOT NULL,
+                event_type      TEXT NOT NULL CHECK (event_type IN ('task.started', 'task.completed', 'task.failed')),
+                task_id         TEXT NOT NULL,
+                title           TEXT NOT NULL,
+                source          TEXT NOT NULL,
+                cwd             TEXT NOT NULL,
+                details         TEXT,
+                occurred_at_ms  INTEGER NOT NULL,
+                received_at_ms  INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_task_events_received_at
+                ON task_events (received_at_ms DESC, id DESC);
+            CREATE INDEX IF NOT EXISTS idx_task_events_task_id
+                ON task_events (task_id, occurred_at_ms DESC, id DESC);",
         )?;
     }
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;

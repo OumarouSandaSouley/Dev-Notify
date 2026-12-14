@@ -31,7 +31,8 @@ pub use runner::{
     run_command, CommandSpec, OutputSink, OutputStream, RunError, RunResult, StdStreamSink,
 };
 pub use storage::{
-    system_time_to_unix_ms, ExecutionRecord, HistoryStore, NewExecution, StorageError,
+    system_time_to_unix_ms, ExecutionRecord, HistoryStore, NewExecution, NewTaskEvent,
+    StorageError, TaskEventRecord,
 };
 
 /// Crate version exposed for frontends and diagnostics.
