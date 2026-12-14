@@ -24,16 +24,17 @@ Control whether alerts fire, how they look, and when they are suppressed.
 
 ## Current state
 
-Notification configuration is **in-memory only**:
+Notification configuration is mostly in memory, with one saved switch:
 
 - `NotifyConfig` in `devnotify-core` defines the defaults.
-- The CLI starts from `NotifyConfig::default()` and applies flags.
-- There is **no notification configuration file loader**. The `.devnotifyrc`
-  files described by older documentation are not read by the Rust code.
-- The shell-wrapper rule file (below) is unrelated to these settings.
+- The CLI starts from `NotifyConfig::default()`, then applies `enabled` from
+  `%APPDATA%\devnotify\config.toml` when that key is present, then applies flags.
+- `enabled = false` turns desktop and audio alerts off unless `--desktop` or
+  `--sound` is passed explicitly.
+- The same file's `groups` and `wrap` lists are the shell-wrapper rules.
 
-Status is `partial` because a persistent notification config file is expected
-but missing.
+Status is `partial` because only the master `enabled` switch is stored. The
+other `NotifyConfig` fields still come from defaults and flags.
 
 ## Defaults
 
@@ -54,11 +55,12 @@ Titles are not configurable from the CLI; they are library fields only.
 ## Precedence
 
 ```text
-NotifyConfig::default()  <  CLI flags
+NotifyConfig::default()  <  config enabled = false  <  explicit CLI flags
 ```
 
-There is no file layer. When a config file is added, the intended order is
-defaults < file < flags; that is not implemented.
+`enabled = false` clears desktop and sound before flags are applied. An
+explicit `--desktop` or `--sound` still wins. Other notify fields have no file
+layer yet.
 
 ## Flag mapping
 

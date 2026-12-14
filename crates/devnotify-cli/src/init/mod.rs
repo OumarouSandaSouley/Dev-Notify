@@ -16,6 +16,10 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+pub use config::{
+    apply_saved_switch, load_companion, notifications_enabled, save_companion, CatalogCommand,
+    CommandGroup, CompanionUpdate,
+};
 pub use rules::RuleSet;
 
 /// Shells accepted by `devnotify init <shell>`.
@@ -58,6 +62,30 @@ impl Shell {
             Self::Bash => "bash",
             Self::Zsh => "zsh",
             Self::Cmd => "cmd",
+        }
+    }
+
+    /// Stable token stored in the config file.
+    #[must_use]
+    pub fn token(self) -> &'static str {
+        match self {
+            Self::Powershell => "powershell",
+            Self::Pwsh => "pwsh",
+            Self::Bash => "bash",
+            Self::Zsh => "zsh",
+            Self::Cmd => "cmd",
+        }
+    }
+
+    /// Short label for the settings screen.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Powershell => "PowerShell",
+            Self::Pwsh => "PowerShell 7",
+            Self::Bash => "bash",
+            Self::Zsh => "zsh",
+            Self::Cmd => "Command Prompt",
         }
     }
 
@@ -281,6 +309,63 @@ fn resolve_rules(options: &InitOptions) -> Result<(RuleSet, Option<PathBuf>), In
     }
 
     config::load_rules()
+}
+
+/// Shells this machine can actually run, in a stable order.
+#[must_use]
+pub fn available_shells() -> Vec<Shell> {
+    [
+        Shell::Powershell,
+        Shell::Pwsh,
+        Shell::Cmd,
+        Shell::Bash,
+        Shell::Zsh,
+    ]
+    .into_iter()
+    .filter(|shell| shell_is_available(*shell))
+    .collect()
+}
+
+/// Installs wrappers for `enabled` shells and removes them from the others.
+///
+/// Returns one message per shell that could not be updated. The config file
+/// is already the source of truth when this is called.
+/// `true` when this shell's profile already contains the managed wrapper block.
+#[must_use]
+pub fn shell_has_wrapper(shell: Shell) -> bool {
+    let Ok(path) = shell.profile() else {
+        return false;
+    };
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    let (start, _) = installer::markers_for(shell);
+    text.lines().any(|line| line.trim_end_matches('\r') == start)
+}
+
+pub fn apply_shell_selection(enabled: &[String], rules: &RuleSet) -> Vec<String> {
+    let mut errors = Vec::new();
+    for shell in available_shells() {
+        let turn_on = enabled.iter().any(|token| token == shell.token());
+        let profile = match shell.profile() {
+            Ok(path) => path,
+            Err(error) => {
+                if turn_on {
+                    errors.push(format!("{}: {error}", shell.label()));
+                }
+                continue;
+            }
+        };
+        let result = if turn_on {
+            installer::install(&profile, shell, rules).map(|_| ())
+        } else {
+            installer::remove(&profile, shell).map(|_| ())
+        };
+        if let Err(error) = result {
+            errors.push(format!("{}: {error}", shell.label()));
+        }
+    }
+    errors
 }
 
 /// `true` when this machine can run `shell`.

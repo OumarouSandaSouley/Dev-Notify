@@ -1,0 +1,20 @@
+[package]
+name = "devnotify-desktop"
+description = "Accessible desktop companion for DevNotify execution history"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+build = "build.rs"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+devnotify-cli = { path = "../devnotify-cli" }
+devnotify-core.workspace = true
+png.workspace = true
+serde.workspace = true
+tauri.workspace = true
+tauri-plugin-single-instance.workspace = true

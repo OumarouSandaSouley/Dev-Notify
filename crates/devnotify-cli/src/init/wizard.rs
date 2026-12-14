@@ -96,7 +96,14 @@ pub(super) fn run(
             super::SUPPORTED_SHELLS
         )));
     }
-    let mut shell_checks = vec![true; shells.len()];
+    let saved_shells = super::config::saved_shells()?;
+    let mut shell_checks: Vec<bool> = shells
+        .iter()
+        .map(|(shell, _)| match &saved_shells {
+            Some(tokens) => tokens.iter().any(|token| token == shell.token()),
+            None => true,
+        })
+        .collect();
 
     write_welcome(err)?;
 

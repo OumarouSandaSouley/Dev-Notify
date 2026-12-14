@@ -1,7 +1,8 @@
 //! Entrypoint for the `devnotify` CLI binary.
 
 mod inbox;
-mod init;
+
+use devnotify_cli::init;
 
 use std::io::{self, IsTerminal, Read, Write};
 use std::process::ExitCode;
@@ -37,6 +38,8 @@ enum CliAction {
     Retry,
     Run {
         config: NotifyConfig,
+        explicit_desktop: bool,
+        explicit_sound: bool,
         cmd: Vec<String>,
     },
 }
@@ -51,6 +54,8 @@ where
     }
 
     let mut config = NotifyConfig::default();
+    let mut explicit_desktop = false;
+    let mut explicit_sound = false;
     let mut idx = 0;
 
     while idx < args.len() {
@@ -58,10 +63,22 @@ where
         match arg {
             "-h" | "--help" => return CliAction::Help,
             "-V" | "--version" => return CliAction::Version,
-            "--sound" => config.sound = true,
-            "--no-sound" => config.sound = false,
-            "--desktop" => config.desktop = true,
-            "--no-desktop" => config.desktop = false,
+            "--sound" => {
+                config.sound = true;
+                explicit_sound = true;
+            }
+            "--no-sound" => {
+                config.sound = false;
+                explicit_sound = true;
+            }
+            "--desktop" => {
+                config.desktop = true;
+                explicit_desktop = true;
+            }
+            "--no-desktop" => {
+                config.desktop = false;
+                explicit_desktop = true;
+            }
             "--suppress-quick-success" => config.suppress_quick_success = true,
             "--no-suppress-quick-success" => config.suppress_quick_success = false,
             "--suppress-when-focused" => config.suppress_when_focused = true,
@@ -83,7 +100,12 @@ where
                 return if rest.is_empty() {
                     CliAction::MissingCommand
                 } else {
-                    CliAction::Run { config, cmd: rest }
+                    CliAction::Run {
+                        config,
+                        explicit_desktop,
+                        explicit_sound,
+                        cmd: rest,
+                    }
                 };
             }
             "history" if idx == 0 => {
@@ -107,6 +129,8 @@ where
             _ => {
                 return CliAction::Run {
                     config,
+                    explicit_desktop,
+                    explicit_sound,
                     cmd: args[idx..].to_vec(),
                 };
             }
@@ -517,7 +541,20 @@ where
         CliAction::Ui => inbox::run(err),
         CliAction::Retry => run_retry(err, sink),
         CliAction::Init(options) => init::run(options, io::stdin().is_terminal(), out, err),
-        CliAction::Run { config, cmd } => {
+        CliAction::Run {
+            mut config,
+            explicit_desktop,
+            explicit_sound,
+            cmd,
+        } => {
+            if let Ok(enabled) = init::notifications_enabled() {
+                config = init::apply_saved_switch(
+                    config,
+                    enabled,
+                    explicit_desktop,
+                    explicit_sound,
+                );
+            }
             let command_label = cmd.join(" ");
             let command_argv = cmd.clone();
             let spec = match CommandSpec::from_argv(cmd) {
@@ -609,6 +646,8 @@ mod tests {
             parse_args(["--".to_owned(), "-V".to_owned()]),
             CliAction::Run {
                 config: NotifyConfig::default(),
+                explicit_desktop: false,
+                explicit_sound: false,
                 cmd: vec!["-V".to_owned()],
             }
         );
@@ -628,6 +667,8 @@ mod tests {
                     min_duration: Duration::from_secs(10),
                     ..NotifyConfig::default()
                 },
+                explicit_desktop: false,
+                explicit_sound: true,
                 cmd: vec!["cargo".to_owned(), "test".to_owned()],
             }
         );
