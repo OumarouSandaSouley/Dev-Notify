@@ -5,11 +5,14 @@ surface: cli+library
 source:
   - crates/devnotify-core/src/lib.rs
   - crates/devnotify-cli/src/main.rs
+  - crates/devnotify-cli/src/init/config.rs
 tests:
   - crates/devnotify-core/src/lib.rs
   - crates/devnotify-cli/src/main.rs
+  - crates/devnotify-cli/tests/init.rs
 related:
   - OUM-16
+  - OUM-22
 last_updated: 2026-12-10
 ---
 
@@ -21,14 +24,16 @@ Control whether alerts fire, how they look, and when they are suppressed.
 
 ## Current state
 
-Configuration is **in-memory only**:
+Notification configuration is **in-memory only**:
 
 - `NotifyConfig` in `devnotify-core` defines the defaults.
 - The CLI starts from `NotifyConfig::default()` and applies flags.
-- There is **no configuration file loader**. The `.devnotifyrc` files described by
-  older documentation are not read by the Rust code.
+- There is **no notification configuration file loader**. The `.devnotifyrc`
+  files described by older documentation are not read by the Rust code.
+- The shell-wrapper rule file (below) is unrelated to these settings.
 
-Status is `partial` because a persistent config file is expected but missing.
+Status is `partial` because a persistent notification config file is expected
+but missing.
 
 ## Defaults
 
@@ -78,19 +83,44 @@ successful runs. Failures always alert (unless focus suppression applies).
 | Variable | Effect |
 |---|---|
 | `DEVNOTIFY_HISTORY_DB` | Overrides the SQLite history path (test hook, usable in scripts) |
+| `DEVNOTIFY_CONFIG` | Overrides the shell-wrapper config path; does not affect `NotifyConfig` |
+| `DEVNOTIFY_DISABLED` | `1`/`true`/`yes` bypasses installed shell wrappers for one invocation |
 
 No environment variable changes notification behavior.
 
+## Shell-wrapper config (separate file)
+
+`devnotify init` reads a different file that only describes which commands to
+wrap. It never changes `NotifyConfig`.
+
+| Platform | Path |
+|---|---|
+| Windows | `%APPDATA%\devnotify\config.toml` |
+| Linux/macOS | `$XDG_CONFIG_HOME/devnotify/config.toml`, else `~/.config/devnotify/config.toml` |
+| Override | `DEVNOTIFY_CONFIG` |
+
+```toml
+version = 1
+wrap = ["npm install", "cargo build", "make *"]
+```
+
+- Missing file → built-in defaults.
+- `wrap` replaces the defaults; `wrap = []` wraps nothing.
+- Precedence: `--wrap` (at init time) > file > defaults.
+- Rules are baked into the generated block; edit the file and re-run
+  `devnotify init <shell> --install` to apply.
+
+Full details: [Shell wrappers](shell-wrappers.md).
+
 ## Gaps
 
-- No persistent config file, no `-c/--config`.
-- No per-command profiles.
+- `NotifyConfig` has no persistent file and no `-c/--config`.
+- No per-command notification profiles.
 - No environment overrides for titles or suppression.
-- Shell-wrapper rules planned in OUM-22 will need their own config file; do not
-  conflate that with `NotifyConfig`.
 
 ## Related docs
 
 - [Alert policy](alert-policy.md)
+- [Shell wrappers](shell-wrappers.md)
 - [lib module](../modules/core/lib.md)
 - [CLI surface](cli.md)
