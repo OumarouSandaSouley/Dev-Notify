@@ -25,6 +25,7 @@ Builds, tests, installs and Docker builds take time. Instead of staring at the t
 - **Success vs failure** — based on the exit code (`0` = success, anything else = failure)
 - **Failure excerpt** — the last 30 clean output lines are kept; the most relevant line appears in the failure notification
 - **Execution history** — every completed run is saved to embedded SQLite and listed with `devnotify history`
+- **Desktop companion** — inspect recent runs in an accessible local app with a system tray entry
 - **Terminal inbox** — browse recent running, failed, and completed tasks with `devnotify ui`
 - **Retry failures** — rerun the latest failed command with `devnotify retry`
 - **Shell wrappers** — `devnotify init` generates bash, zsh, and PowerShell wrappers so `npm install` notifies without typing `devnotify` first
@@ -36,6 +37,9 @@ Builds, tests, installs and Docker builds take time. Instead of staring at the t
 - A recent stable Rust toolchain (the workspace uses edition 2021)
 - A desktop environment that can show notifications (Windows Toast, macOS Notification Center, or a Linux notification daemon)
 - An audio output device for chimes (optional; failures are non-fatal)
+
+The desktop companion's setup and build steps are documented in
+[`docs/features/desktop-companion.md`](docs/features/desktop-companion.md).
 
 ## Install
 

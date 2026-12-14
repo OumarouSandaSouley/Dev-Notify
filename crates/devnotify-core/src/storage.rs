@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use directories::ProjectDirs;
-use rusqlite::{params, Connection, OptionalExtension, Row};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Row};
 use ulid::Ulid;
 
 use crate::runner::RunResult;
@@ -226,6 +226,24 @@ impl HistoryStore {
     pub fn open_default() -> Result<Self, StorageError> {
         let path = Self::default_db_path()?;
         Self::open(path)
+    }
+
+    /// Opens the default history database for read-only access without creating
+    /// directories, initializing a database, or applying migrations.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StorageError`] if the database cannot be opened read-only.
+    pub fn open_default_read_only() -> Result<Self, StorageError> {
+        Self::open_read_only(Self::default_db_path()?)
+    }
+
+    /// Opens an existing SQLite history database without modifying it.
+    pub fn open_read_only(path: impl AsRef<Path>) -> Result<Self, StorageError> {
+        let path = path.as_ref().to_path_buf();
+        let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        Ok(Self { conn, path })
     }
 
     /// Opens (or initializes) a SQLite history store at `path` in WAL mode.
