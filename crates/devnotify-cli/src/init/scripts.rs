@@ -64,12 +64,15 @@ pub fn render_block(shell: Shell, rules: &RuleSet, newline: &str) -> String {
     let mut lines = vec![
         start.to_owned(),
         format!(
-            "{comment} Managed by 'devnotify init'. Re-run it to update this block, or delete the block"
+            "{comment} Managed by devnotify init. Re-run it to update this block, or delete the block to uninstall."
         ),
         format!(
-            "{comment} to uninstall. Bypass temporarily with DEVNOTIFY_DISABLED=1 (or true/yes)."
+            "{comment} Bypass temporarily with DEVNOTIFY_DISABLED=1, true, or yes."
         ),
     ];
+    if matches!(shell, Shell::Cmd) {
+        lines.insert(0, "@echo off".to_owned());
+    }
 
     match shell.family() {
         Family::Posix => lines.extend(posix_lines(rules)),
@@ -237,11 +240,7 @@ fn powershell_lines(rules: &RuleSet) -> Vec<String> {
 }
 
 fn cmd_autorun_lines(rules: &RuleSet) -> Vec<String> {
-    let mut lines = vec![
-        String::new(),
-        "@echo off".to_owned(),
-        format!("set \"HOOK=%~dp0{CMD_HOOK_FILE}\""),
-    ];
+    let mut lines = vec![String::new(), format!("set \"HOOK=%~dp0{CMD_HOOK_FILE}\"")];
     for root in rules.roots() {
         lines.push(format!("doskey {root}=\"%HOOK%\" {root} $*"));
     }
@@ -275,12 +274,12 @@ pub fn render_cmd_hook(rules: &RuleSet, newline: &str) -> String {
         ":wrap".to_owned(),
         "call :find_real devnotify".to_owned(),
         "if errorlevel 1 goto missing_devnotify".to_owned(),
-        "\"%FOUND%\" %ROOT% %USER_ARGS%".to_owned(),
+        "call \"%FOUND%\" %ROOT% %USER_ARGS%".to_owned(),
         "exit /b %ERRORLEVEL%".to_owned(),
         ":real".to_owned(),
         "call :find_real %ROOT%".to_owned(),
         "if errorlevel 1 goto missing_root".to_owned(),
-        "\"%FOUND%\" %USER_ARGS%".to_owned(),
+        "call \"%FOUND%\" %USER_ARGS%".to_owned(),
         "exit /b %ERRORLEVEL%".to_owned(),
         ":missing_devnotify".to_owned(),
         "echo devnotify: the 'devnotify' command was not found on PATH. 1>&2".to_owned(),
@@ -291,10 +290,14 @@ pub fn render_cmd_hook(rules: &RuleSet, newline: &str) -> String {
         ":find_real".to_owned(),
         "set \"FOUND=\"".to_owned(),
         "for /f \"delims=\" %%I in ('where.exe \"%~1\" 2^>nul') do (".to_owned(),
-        "  if not defined FOUND set \"FOUND=%%I\"".to_owned(),
+        "  if exist \"%%I\" (".to_owned(),
+        "    set \"FOUND=%%I\"".to_owned(),
+        "    goto found_one".to_owned(),
+        "  )".to_owned(),
         ")".to_owned(),
-        "if not defined FOUND exit /b 1".to_owned(),
-        "echo %FOUND% | findstr /I /C:\"cmd-hook.cmd\" >nul".to_owned(),
+        "exit /b 1".to_owned(),
+        ":found_one".to_owned(),
+        "echo \"%FOUND%\" | findstr /I /C:\"cmd-hook.cmd\" >nul".to_owned(),
         "if not errorlevel 1 (".to_owned(),
         "  set \"FOUND=\"".to_owned(),
         "  exit /b 1".to_owned(),
@@ -407,7 +410,9 @@ mod tests {
     fn cmd_block_registers_doskeys_and_scopes_subcommands() {
         let block = render_block(Shell::Cmd, &defaults(), "\r\n");
         let hook = render_cmd_hook(&defaults(), "\r\n");
-        assert!(block.starts_with("rem >>> devnotify >>>"));
+        assert!(block.starts_with("@echo off"));
+        assert!(block.contains("rem === devnotify start ==="));
+        assert!(!block.contains(">>>"));
         assert!(block.contains("doskey npm=\"%HOOK%\" npm $*"));
         assert!(block.contains("doskey make=\"%HOOK%\" make $*"));
         assert!(block.contains(CMD_HOOK_FILE));

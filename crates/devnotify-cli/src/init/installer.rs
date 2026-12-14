@@ -16,10 +16,10 @@ use super::{scripts, InitError, Shell};
 pub const START_MARKER: &str = "# >>> devnotify >>>";
 /// Closing line of the managed block.
 pub const END_MARKER: &str = "# <<< devnotify <<<";
-/// Opening line of the Command Prompt block. `rem` keeps `cmd.exe` from running it.
-pub const CMD_START_MARKER: &str = "rem >>> devnotify >>>";
+/// Opening line of the Command Prompt block. Avoids `>` so cmd does not treat it as a redirect.
+pub const CMD_START_MARKER: &str = "rem === devnotify start ===";
 /// Closing line of the Command Prompt block.
-pub const CMD_END_MARKER: &str = "rem <<< devnotify <<<";
+pub const CMD_END_MARKER: &str = "rem === devnotify end ===";
 /// Hook script written next to the Command Prompt AutoRun file.
 pub const CMD_HOOK_FILE: &str = "cmd-hook.cmd";
 
@@ -73,9 +73,15 @@ pub fn install(profile: &Path, shell: Shell, rules: &RuleSet) -> Result<InstallO
     };
 
     let (start, end) = markers_for(shell);
-    let updated = match existing.as_deref() {
-        None => block.clone(),
-        Some(contents) => apply(contents, &block, newline, start, end)?,
+    // The Command Prompt file is owned entirely by devnotify. Replace it wholesale
+    // so an older block that cmd mis-parsed cannot be appended to.
+    let updated = if matches!(shell, Shell::Cmd) {
+        block.clone()
+    } else {
+        match existing.as_deref() {
+            None => block.clone(),
+            Some(contents) => apply(contents, &block, newline, start, end)?,
+        }
     };
 
     if existing.as_deref() == Some(updated.as_str()) {
