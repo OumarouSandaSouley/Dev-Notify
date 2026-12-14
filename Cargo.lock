@@ -202,6 +202,7 @@ dependencies = [
  "notify-rust",
  "rodio",
  "rusqlite",
+ "serde_json",
  "tauri-winrt-notification",
  "ulid",
  "windows-sys 0.61.2",

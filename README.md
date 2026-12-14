@@ -26,6 +26,7 @@ Builds, tests, installs and Docker builds take time. Instead of staring at the t
 - **Failure excerpt** — the last 30 clean output lines are kept; the most relevant line appears in the failure notification
 - **Execution history** — every completed run is saved to embedded SQLite and listed with `devnotify history`
 - **Terminal inbox** — browse recent running, failed, and completed tasks with `devnotify ui`
+- **Retry failures** — rerun the latest failed command with `devnotify retry`
 - **Shell wrappers** — `devnotify init` generates bash, zsh, and PowerShell wrappers so `npm install` notifies without typing `devnotify` first
 - **Noise controls** — opt into suppressing quick successes or alerts while the terminal is focused
 - **Exit code passthrough** — scripts and CI keep working as before
@@ -93,6 +94,7 @@ devnotify [options] -- <command...>
 devnotify history [--limit <n>]
 devnotify emit < event.json
 devnotify ui
+devnotify retry
 devnotify init [<shell>] [options]
 ```
 
@@ -138,6 +140,18 @@ Output is newest first:
 ```
 
 The SQLite file lives in the platform's local data directory for `devnotify` (for example `%LOCALAPPDATA%\devnotify\devnotify\data\history.db` on Windows or `~/.local/share/devnotify/history.db` on Linux). Override it with `DEVNOTIFY_HISTORY_DB`.
+
+### Retry a failed command
+
+```bash
+devnotify retry
+```
+
+This reruns the most recent failed command in its saved working directory,
+records the retry as a new execution, and returns the command's exit code. If
+there is no failed command, `devnotify` explains that there is nothing to retry.
+New history rows preserve the original arguments. Older rows may not preserve
+argument boundaries and are retried with a warning.
 
 ## Shell wrappers
 

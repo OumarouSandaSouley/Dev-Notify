@@ -25,6 +25,7 @@ enum CliAction {
     InitHelp,
     EmitHelp,
     UiHelp,
+    RetryHelp,
     MissingCommand,
     InvalidFlag(String),
     History {
@@ -33,6 +34,7 @@ enum CliAction {
     Init(init::InitOptions),
     Emit,
     Ui,
+    Retry,
     Run {
         config: NotifyConfig,
         cmd: Vec<String>,
@@ -93,6 +95,9 @@ where
             "ui" if idx == 0 => {
                 return parse_ui_args(&args[1..]);
             }
+            "retry" if idx == 0 => {
+                return parse_retry_args(&args[1..]);
+            }
             "init" if idx == 0 => {
                 return parse_init_args(&args[1..]);
             }
@@ -127,6 +132,14 @@ fn parse_ui_args(args: &[String]) -> CliAction {
         [] => CliAction::Ui,
         [arg] if arg == "-h" || arg == "--help" => CliAction::UiHelp,
         _ => CliAction::InvalidFlag("ui accepts no arguments".to_owned()),
+    }
+}
+
+fn parse_retry_args(args: &[String]) -> CliAction {
+    match args {
+        [] => CliAction::Retry,
+        [arg] if arg == "-h" || arg == "--help" => CliAction::RetryHelp,
+        _ => CliAction::InvalidFlag("retry accepts no arguments".to_owned()),
     }
 }
 
@@ -170,6 +183,7 @@ fn format_help() -> String {
          Get notified when long-running commands finish.\n\n\
          Usage:\n  devnotify [options] [--] <command...>\n  devnotify history [--limit <n>]\n  devnotify emit < event.json\n  devnotify init [<shell>] [options]\n\n\
          Task inbox:\n  devnotify ui\n\n\
+         Retry:\n  devnotify retry\n\n\
          Options:\n  \
            --sound / --no-sound                             Enable or disable audio chime\n  \
            --desktop / --no-desktop                         Enable or disable desktop toast\n  \
@@ -204,6 +218,10 @@ fn format_emit_help() -> &'static str {
 
 fn format_ui_help() -> &'static str {
     "Usage: devnotify ui\n\nOpen a keyboard-navigable inbox of recent running, failed, and completed tasks.\nUse the arrow keys to move, Enter to view details, or Esc to quit."
+}
+
+fn format_retry_help() -> &'static str {
+    "Usage: devnotify retry\n\nRe-run the latest failed command in its saved working directory. If no failed command exists, devnotify explains that there is nothing to retry."
 }
 
 fn format_version() -> String {
@@ -273,6 +291,81 @@ fn run_history<WOut: Write, WErr: Write>(limit: usize, out: &mut WOut, err: &mut
     }
 
     ExitCode::SUCCESS
+}
+
+fn run_retry<WErr: Write>(err: &mut WErr, sink: &dyn OutputSink) -> ExitCode {
+    let store = match HistoryStore::open_default() {
+        Ok(store) => store,
+        Err(error) => {
+            let _ = writeln!(err, "devnotify: failed to open history store: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let Some((failed, saved_argv)) = (match store.last_failed_with_args() {
+        Ok(result) => result,
+        Err(error) => {
+            let _ = writeln!(
+                err,
+                "devnotify: failed to find last failed command: {error}"
+            );
+            return ExitCode::FAILURE;
+        }
+    }) else {
+        let _ = writeln!(err, "devnotify: no failed command to retry");
+        return ExitCode::FAILURE;
+    };
+
+    let command_argv = match saved_argv {
+        Some(argv) => argv,
+        None => {
+            let _ = writeln!(
+                err,
+                "devnotify: warning: this older history entry did not save argument boundaries; retrying by splitting its command on whitespace"
+            );
+            failed
+                .command
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect()
+        }
+    };
+    let spec = match CommandSpec::from_argv(command_argv.clone()) {
+        Ok(spec) => spec.cwd(failed.cwd.clone()),
+        Err(error) => {
+            let _ = writeln!(err, "devnotify: cannot retry saved command: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let started_at = SystemTime::now();
+    let result = match run_command(&spec, sink) {
+        Ok(result) => result,
+        Err(error) => {
+            let _ = writeln!(err, "devnotify: retry failed: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let finished_at = SystemTime::now();
+    let entry = NewExecution::from_run_result(
+        &failed.command,
+        &failed.cwd,
+        &result,
+        started_at,
+        finished_at,
+    );
+    if let Err(error) = store.record_execution_with_args(&entry, Some(&command_argv)) {
+        let _ = writeln!(
+            err,
+            "devnotify: warning: failed to save retry history: {error}"
+        );
+    }
+
+    let event = CompletionEvent::from_run_result(failed.command, &result);
+    let (_decision, report) = deliver_native_alert_with_policy(&event, &NotifyConfig::default());
+    for warning in report.warnings() {
+        let _ = writeln!(err, "devnotify: warning: {warning}");
+    }
+    to_exit_code(result.exit_code)
 }
 
 #[derive(Debug, Deserialize)]
@@ -410,6 +503,7 @@ where
         CliAction::InitHelp => write_stdout_line(out, &init::format_help()),
         CliAction::EmitHelp => write_stdout_line(out, format_emit_help()),
         CliAction::UiHelp => write_stdout_line(out, format_ui_help()),
+        CliAction::RetryHelp => write_stdout_line(out, format_retry_help()),
         CliAction::MissingCommand => {
             let _ = writeln!(err, "{}", format_help());
             ExitCode::from(2)
@@ -421,9 +515,11 @@ where
         CliAction::History { limit } => run_history(limit, out, err),
         CliAction::Emit => run_emit(&mut io::stdin(), err),
         CliAction::Ui => inbox::run(err),
+        CliAction::Retry => run_retry(err, sink),
         CliAction::Init(options) => init::run(options, io::stdin().is_terminal(), out, err),
         CliAction::Run { config, cmd } => {
             let command_label = cmd.join(" ");
+            let command_argv = cmd.clone();
             let spec = match CommandSpec::from_argv(cmd) {
                 Ok(spec) => spec,
                 Err(error) => {
@@ -451,7 +547,7 @@ where
                     started_at,
                     finished_at,
                 );
-                if let Err(error) = store.record_execution(&entry) {
+                if let Err(error) = store.record_execution_with_args(&entry, Some(&command_argv)) {
                     let _ = writeln!(err, "devnotify: warning: failed to save history: {error}");
                 }
             }
