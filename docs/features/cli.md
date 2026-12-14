@@ -13,6 +13,7 @@ tests:
   - crates/devnotify-cli/tests/init.rs
 related:
   - OUM-8
+  - OUM-20
   - OUM-11
   - OUM-17
   - OUM-19
@@ -38,8 +39,8 @@ devnotify ui
 devnotify init [<shell>] [options]
 ```
 
-`history`, `emit`, `ui`, and `init` are recognized only as the first argument.
-`retry` does not exist.
+`history`, `emit`, `ui`, `retry`, and `init` are recognized only as the first
+argument.
 
 ## Argument parsing
 
@@ -50,7 +51,7 @@ Parsing is hand-written and order-sensitive:
 2. That token and everything after it become the child command, **including
    anything that looks like a `devnotify` flag**.
 3. `--` forces the end of option parsing; the rest is the child command.
-4. `history`, `emit`, `ui`, and `init` are recognized only as the **first** argument.
+4. `history`, `emit`, `ui`, `retry`, and `init` are recognized only as the **first** argument.
 5. Unknown options before the command exit with code `2`.
 6. `-h`/`--help` anywhere before the command prints help and exits `0`.
 
@@ -165,20 +166,42 @@ devnotify ui
 - An empty inbox prints a short message and exits `0`.
 - `ui --help` prints the command-specific help.
 
+## `retry`
+
+```text
+devnotify retry
+```
+
+- Finds the most recent failed command execution and reruns it in its saved
+  working directory.
+- New command executions preserve the original argument vector, so retries do
+  not pass through a shell and keep argument boundaries intact.
+- Older history rows predate argv preservation. They are retried by splitting
+  the stored command label on whitespace, with a warning that arguments with
+  spaces may not be reconstructed exactly.
+- The retry is streamed to the terminal, recorded as a new execution, and
+  triggers the normal completion alert. Its exit code is returned to the
+  caller.
+- If there is no failed execution, prints `devnotify: no failed command to
+  retry` and exits `1`. Store errors and spawn errors also exit `1`.
+- `retry --help` prints retry-specific help. `retry` accepts no other options.
+
 ## Exit codes
 
 | Situation | Code |
 |---|---|
 | Child exited `0` | `0` |
 | Child exited non-zero `n` | `n` when `n <= 255`, otherwise `1` |
-| `--help`, `--version`, successful `history`/`init`/`emit`/`ui` | `0` |
+| `--help`, `--version`, successful `history`/`init`/`emit`/`ui`/`retry` | `0` |
 | Missing command, unknown option, invalid flag value | `2` |
 | Invalid init rule/config/shell, bare `init` without a terminal | `2` |
 | Invalid `emit` payload or `emit` arguments | `2` |
 | `ui` without an interactive terminal or with invalid arguments | `2` |
+| `retry` with invalid arguments | `2` |
 | Spawn failure, stream failure, history store failure, profile I/O failure | `1` |
 | `emit` event store failure | `1` |
 | `ui` store open/read failure | `1` |
+| `retry` when no failed command exists, or on store/spawn failure | `1` |
 
 On Unix, a child killed by a signal is reported as `128 + signal` by the runner;
 the CLI then clamps it to a `u8` if necessary.
