@@ -4,17 +4,20 @@ status: implemented
 surface: cli
 source:
   - crates/devnotify-cli/src/main.rs
+  - crates/devnotify-cli/src/inbox.rs
   - crates/devnotify-cli/src/init/mod.rs
 tests:
   - crates/devnotify-cli/src/main.rs
+  - crates/devnotify-cli/src/inbox.rs
   - crates/devnotify-cli/tests/cli.rs
   - crates/devnotify-cli/tests/init.rs
 related:
+  - OUM-8
   - OUM-11
   - OUM-17
   - OUM-19
   - OUM-22
-last_updated: 2026-12-10
+last_updated: 2026-12-14
 ---
 
 # CLI surface
@@ -30,11 +33,12 @@ the run, and alerts when it finishes.
 devnotify [options] <command...>
 devnotify [options] -- <command...>
 devnotify history [--limit <n>]
-  devnotify emit < event.json
+devnotify emit < event.json
+devnotify ui
 devnotify init [<shell>] [options]
 ```
 
-`history`, `emit`, and `init` are recognized only as the first argument.
+`history`, `emit`, `ui`, and `init` are recognized only as the first argument.
 `retry` does not exist.
 
 ## Argument parsing
@@ -46,7 +50,7 @@ Parsing is hand-written and order-sensitive:
 2. That token and everything after it become the child command, **including
    anything that looks like a `devnotify` flag**.
 3. `--` forces the end of option parsing; the rest is the child command.
-4. `history`, `emit`, and `init` are recognized only as the **first** argument.
+4. `history`, `emit`, `ui`, and `init` are recognized only as the **first** argument.
 5. Unknown options before the command exit with code `2`.
 6. `-h`/`--help` anywhere before the command prints help and exits `0`.
 
@@ -145,18 +149,36 @@ Example:
 printf '%s' '{"type":"task.completed","task_id":"abc123","title":"Tests","source":"claude-code"}' | devnotify emit
 ```
 
+## `ui`
+
+```text
+devnotify ui
+```
+
+- Opens a keyboard-navigable list of up to 50 recent task items. Use the arrow
+  keys to move, Enter to show the selected item's details, or Esc to quit.
+- Shows the latest event for each `(source, task_id)` pair: `task.started` is
+  **Running**, `task.failed` is **Failed**, and `task.completed` is **Completed**.
+- Also includes saved command executions, mapping successful runs to
+  **Completed** and nonzero exits to **Failed**.
+- A non-interactive terminal exits `2`. Store open/read errors exit `1`.
+- An empty inbox prints a short message and exits `0`.
+- `ui --help` prints the command-specific help.
+
 ## Exit codes
 
 | Situation | Code |
 |---|---|
 | Child exited `0` | `0` |
 | Child exited non-zero `n` | `n` when `n <= 255`, otherwise `1` |
-| `--help`, `--version`, successful `history`/`init`/`emit` | `0` |
+| `--help`, `--version`, successful `history`/`init`/`emit`/`ui` | `0` |
 | Missing command, unknown option, invalid flag value | `2` |
 | Invalid init rule/config/shell, bare `init` without a terminal | `2` |
 | Invalid `emit` payload or `emit` arguments | `2` |
+| `ui` without an interactive terminal or with invalid arguments | `2` |
 | Spawn failure, stream failure, history store failure, profile I/O failure | `1` |
 | `emit` event store failure | `1` |
+| `ui` store open/read failure | `1` |
 
 On Unix, a child killed by a signal is reported as `128 + signal` by the runner;
 the CLI then clamps it to a `u8` if necessary.

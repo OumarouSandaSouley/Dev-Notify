@@ -5,16 +5,19 @@ crate: devnotify-cli
 module: main
 source:
   - crates/devnotify-cli/src/main.rs
+  - crates/devnotify-cli/src/inbox.rs
 tests:
   - crates/devnotify-cli/src/main.rs
+  - crates/devnotify-cli/src/inbox.rs
   - crates/devnotify-cli/tests/cli.rs
   - crates/devnotify-cli/tests/init.rs
 related:
   - OUM-11
   - OUM-17
   - OUM-19
+  - OUM-8
   - OUM-22
-last_updated: 2026-12-10
+last_updated: 2026-12-14
 ---
 
 # devnotify-cli::main
@@ -22,9 +25,9 @@ last_updated: 2026-12-10
 ## Responsibility
 
 The entire binary: parse argv, run help, version, history, task-event emit,
-shell init, or a wrapped command, wire core services, and map results to exit
-codes. The CLI uses `serde`/`toml` for init configuration and `serde_json` for
-task event input.
+terminal inbox, shell init, or a wrapped command, wire core services, and map
+results to exit codes. The CLI uses `serde`/`toml` for init configuration and
+`serde_json` for task event input.
 
 ## Internal model
 
@@ -33,10 +36,13 @@ enum CliAction {
     Help,
     Version,
     InitHelp,
+    EmitHelp,
+    UiHelp,
     MissingCommand,
     InvalidFlag(String),
     History { limit: usize },
     Init(init::InitOptions),
+    Ui,
     Run { config: NotifyConfig, cmd: Vec<String> },
 }
 ```
@@ -51,6 +57,7 @@ enum CliAction {
   `parse_history_args`.
 - `emit` is recognized only at index `0`; it reads one JSON event from stdin
   and stores it separately from command execution history.
+- `ui` is recognized only at index `0` and delegated to `inbox::run`.
 - `init` is recognized only at index `0` and delegated to `parse_init_args`.
 - Any other token starts the child command at that index.
 - Unknown `-…` options return `InvalidFlag`.
@@ -74,7 +81,9 @@ init` as a child command.
 | `Version` | Prints `devnotify <cli> (core <core>)`, exit `0` |
 | `InitHelp` | Prints `devnotify init` help to stdout, exit `0` |
 | `EmitHelp` | Prints `devnotify emit` help to stdout, exit `0` |
+| `UiHelp` | Prints `devnotify ui` help to stdout, exit `0` |
 | `Emit` | Validates a JSON event from stdin and persists it, exit `0` on success |
+| `Ui` | Shows recent task states in a keyboard-navigable inbox |
 | `MissingCommand` | Prints help to stderr, exit `2` |
 | `InvalidFlag` | Prints `devnotify: <msg>` to stderr, exit `2` |
 | `History` | Opens the store and prints rows, exit `0` or `1` |
