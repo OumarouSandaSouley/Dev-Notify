@@ -24,11 +24,18 @@ it took, and whether it failed.
 ## Storage
 
 - Embedded SQLite via `rusqlite` with the `bundled` feature.
-- One table, `executions`, schema version `1` in `PRAGMA user_version`.
+- Command executions use the `executions` table; externally emitted task events
+  use a separate `task_events` table. The current schema version is `2` in
+  `PRAGMA user_version`.
 - WAL journal mode, `synchronous = NORMAL`, `busy_timeout = 5000 ms`,
   `foreign_keys = ON`.
 - Primary key is a 26-character ULID generated at insert time.
 - Timestamps are Unix epoch milliseconds in UTC.
+
+`task_events` stores a ULID, event type, task ID, title, source, working
+directory, optional details, event timestamp, and receipt timestamp. Its event
+types are constrained to `task.started`, `task.completed`, and `task.failed`.
+Task events are not command execution records and do not appear in `history`.
 
 ### Schema
 
@@ -104,8 +111,9 @@ Only `list_recent` is reachable from the CLI, through `devnotify history`.
 ## Migration
 
 `migrate` runs inside a transaction and sets `user_version` to the current
-schema version. Existing versions `>= 1` are left untouched. Adding a schema
-change requires a new version branch and a test that reopens an old file.
+schema version. Versions `>= 2` are left untouched; version `1` gains the
+`task_events` table and indexes. Future schema changes need a new version
+branch and a migration check against an existing database.
 
 ## Limitations
 

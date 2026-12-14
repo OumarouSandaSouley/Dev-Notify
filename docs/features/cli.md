@@ -30,11 +30,12 @@ the run, and alerts when it finishes.
 devnotify [options] <command...>
 devnotify [options] -- <command...>
 devnotify history [--limit <n>]
+  devnotify emit < event.json
 devnotify init [<shell>] [options]
 ```
 
-`history` and `init` are recognized only as the first argument. `emit` and
-`retry` do not exist.
+`history`, `emit`, and `init` are recognized only as the first argument.
+`retry` does not exist.
 
 ## Argument parsing
 
@@ -45,7 +46,7 @@ Parsing is hand-written and order-sensitive:
 2. That token and everything after it become the child command, **including
    anything that looks like a `devnotify` flag**.
 3. `--` forces the end of option parsing; the rest is the child command.
-4. `history` and `init` are recognized only as the **first** argument.
+4. `history`, `emit`, and `init` are recognized only as the **first** argument.
 5. Unknown options before the command exit with code `2`.
 6. `-h`/`--help` anywhere before the command prints help and exits `0`.
 
@@ -120,16 +121,42 @@ devnotify init [<shell>] [--install|--yes] [--profile <path>] [--wrap <rule>]...
 Rules, the config file, bypass behavior, and the installer are specified in
 [Shell wrappers](shell-wrappers.md).
 
+## `emit`
+
+```text
+devnotify emit < event.json
+```
+
+- Reads one JSON object from stdin and stores it in the local `task_events`
+  table. It does not run a command or send a notification.
+- Required fields: `type` (`task.started`, `task.completed`, or `task.failed`),
+  `task_id`, `title`, and `source`.
+- Optional fields: `cwd` (defaults to the current directory), `timestamp_ms`
+  (Unix epoch milliseconds; defaults to receipt time), and `details`.
+- Unknown fields, malformed JSON, missing fields, empty required values, and
+  unsupported event types produce a helpful error and exit `2`.
+- Input is limited to 1 MiB. `details` is limited to 64 KiB and other text
+  fields to 4096 bytes.
+- Database open or write failures print an error and exit `1`.
+
+Example:
+
+```bash
+printf '%s' '{"type":"task.completed","task_id":"abc123","title":"Tests","source":"claude-code"}' | devnotify emit
+```
+
 ## Exit codes
 
 | Situation | Code |
 |---|---|
 | Child exited `0` | `0` |
 | Child exited non-zero `n` | `n` when `n <= 255`, otherwise `1` |
-| `--help`, `--version`, successful `history`/`init` | `0` |
+| `--help`, `--version`, successful `history`/`init`/`emit` | `0` |
 | Missing command, unknown option, invalid flag value | `2` |
 | Invalid init rule/config/shell, bare `init` without a terminal | `2` |
+| Invalid `emit` payload or `emit` arguments | `2` |
 | Spawn failure, stream failure, history store failure, profile I/O failure | `1` |
+| `emit` event store failure | `1` |
 
 On Unix, a child killed by a signal is reported as `128 + signal` by the runner;
 the CLI then clamps it to a `u8` if necessary.

@@ -27,6 +27,8 @@ the caller supplies `NewExecution`.
 |---|---|---|
 | `StorageError` | enum | `DataDirUnavailable`, `CreateDir`, `Sqlite`, `InvalidRecord` |
 | `NewExecution` | struct | Insert payload |
+| `NewTaskEvent` | struct | Insert payload for externally emitted task events |
+| `TaskEventRecord` | struct | Persisted task event row |
 | `NewExecution::from_run_result` | fn | Builds payload from `RunResult` + wall-clock times |
 | `ExecutionRecord` | struct | Decoded row |
 | `HistoryStore` | struct | Owns one `rusqlite::Connection` |
@@ -36,6 +38,7 @@ the caller supplies `NewExecution`.
 | `HistoryStore::path` | fn | Returns the opened file path |
 | `HistoryStore::journal_mode` | fn | Queries the active journal mode |
 | `record_execution` | fn | Inserts and returns the decoded record |
+| `record_task_event` | fn | Inserts and returns a task event record |
 | `list_recent` | fn | Newest first, limited |
 | `last_failed` | fn | Most recent failed row |
 | `recent_for_command` | fn | Exact command match, newest first |
@@ -56,10 +59,11 @@ foreign_keys = ON
 
 ## Schema and migration
 
-- Version constant: `SCHEMA_VERSION = 1`.
-- `migrate` reads `PRAGMA user_version`; `>= 1` is a no-op.
-- Version `< 1` creates the table and both indexes inside a transaction.
-- The transaction also sets `user_version = 1`.
+- Version constant: `SCHEMA_VERSION = 2`.
+- `migrate` reads `PRAGMA user_version`; `>= 2` is a no-op.
+- Version `< 1` creates the execution table and indexes.
+- Version `< 2` creates the task event table and indexes.
+- Migrations run in a transaction and set `user_version = 2`.
 
 Schema details are in [Execution history](../../features/execution-history.md).
 
@@ -100,7 +104,7 @@ Integration only (`tests/storage.rs`):
 
 ## Limitations
 
-- No schema version upgrade beyond `1`.
+- Current schema version is `2`; future schema changes need another migration.
 - No retention, pruning, or vacuum helper.
 - No transaction/batch insert API.
 - No encryption or redaction.
