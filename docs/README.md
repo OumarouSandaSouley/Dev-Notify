@@ -22,7 +22,7 @@ user-facing and was corrected on 2026-12-10 to match the Rust implementation.
 
 | Status | Meaning |
 |---|---|
-| `implemented` | Shipped and reachable from the `devnotify` CLI. |
+| `implemented` | Shipped and reachable from the CLI, desktop app, or library API. |
 | `library-only` | Implemented and tested in `devnotify-core`, but not surfaced in the CLI yet. |
 | `partial` | Some behavior ships, but a documented part is missing. |
 | `planned` | Designed, not built. Not used yet: this folder only covers existing code. |
@@ -44,6 +44,7 @@ docs/
 │   ├── audio-alerts.md
 │   ├── alert-policy.md
 │   ├── execution-history.md
+│   ├── desktop-companion.md
 │   └── progress-estimation.md
 ├── modules/                  # code units ("unit pieces")
 │   ├── core/
@@ -56,10 +57,12 @@ docs/
 │   │   ├── rules.md
 │   │   ├── audio.md
 │   │   └── storage.md
-│   └── cli/
+│   ├── cli/
 │       ├── main.md
 │       ├── inbox.md
 │       └── init.md
+│   └── desktop/
+│       └── main.md
 ├── architecture/
 │   ├── overview.md
 │   ├── assets.md
@@ -87,6 +90,7 @@ instead of duplicating content.
 | Audio alerts | `implemented` | [audio](modules/core/audio.md) | OUM-14, OUM-21 |
 | Alert policy | `implemented` | [rules](modules/core/rules.md) | OUM-16 |
 | Execution history | `implemented` | [storage](modules/core/storage.md) | OUM-15, OUM-19 |
+| Desktop companion | `implemented` | [desktop/main](modules/desktop/main.md) | OUM-6 |
 | Progress estimation | `library-only` | [estimate](modules/core/estimate.md) | OUM-18 |
 
 ## Metadata

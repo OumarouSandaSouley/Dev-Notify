@@ -134,6 +134,148 @@ pub fn install(profile: &Path, shell: Shell, rules: &RuleSet) -> Result<InstallO
     })
 }
 
+/// Removes the managed block. A missing profile is left untouched.
+pub(super) fn remove(profile: &Path, shell: Shell) -> Result<bool, InitError> {
+    if matches!(shell, Shell::Cmd) {
+        return remove_cmd(profile);
+    }
+    let contents = match fs::read_to_string(profile) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => {
+            return Err(InitError::Io {
+                action: "read",
+                path: profile.to_path_buf(),
+                source: error,
+            })
+        }
+    };
+    let (start, end) = markers_for(shell);
+    let Some(start_at) = find_marker_line(&contents, start) else {
+        return Ok(false);
+    };
+    let Some(end_at) = find_marker_line(&contents, end) else {
+        return Err(InitError::Usage(
+            "profile contains a malformed devnotify block (start marker without a matching \
+             end marker); remove the block manually and retry"
+                .to_owned(),
+        ));
+    };
+    if end_at <= start_at {
+        return Err(InitError::Usage(
+            "profile contains a malformed devnotify block".to_owned(),
+        ));
+    }
+    let after_end = contents[end_at..]
+        .find('\n')
+        .map(|offset| end_at + offset + 1)
+        .unwrap_or(contents.len());
+    let mut updated = String::new();
+    updated.push_str(&contents[..start_at]);
+    updated.push_str(&contents[after_end..]);
+    fs::write(profile, updated).map_err(|error| InitError::Io {
+        action: "write",
+        path: profile.to_path_buf(),
+        source: error,
+    })?;
+    Ok(true)
+}
+
+fn remove_cmd(profile: &Path) -> Result<bool, InitError> {
+    let existed = profile.exists();
+    if existed {
+        fs::remove_file(profile).map_err(|error| InitError::Io {
+            action: "remove",
+            path: profile.to_path_buf(),
+            source: error,
+        })?;
+    }
+    let hook = profile.with_file_name(CMD_HOOK_FILE);
+    if hook.exists() {
+        fs::remove_file(&hook).map_err(|error| InitError::Io {
+            action: "remove",
+            path: hook,
+            source: error,
+        })?;
+    }
+    unregister_cmd_autorun(profile)?;
+    Ok(existed)
+}
+
+fn unregister_cmd_autorun(path: &Path) -> Result<(), InitError> {
+    if !cfg!(windows) {
+        return Ok(());
+    }
+    let existing = query_cmd_autorun()?;
+    let Some(updated) = strip_autorun(existing.as_deref(), path) else {
+        return Ok(());
+    };
+    if updated.is_empty() {
+        let output = std::process::Command::new("reg")
+            .args([
+                "delete",
+                r"HKCU\Software\Microsoft\Command Processor",
+                "/v",
+                "AutoRun",
+                "/f",
+            ])
+            .output()
+            .map_err(|error| InitError::Io {
+                action: "update Command Prompt AutoRun",
+                path: path.to_path_buf(),
+                source: error,
+            })?;
+        if output.status.success() {
+            return Ok(());
+        }
+        let detail = String::from_utf8_lossy(&output.stderr);
+        return Err(InitError::Usage(format!(
+            "could not update Command Prompt AutoRun: {}",
+            detail.trim()
+        )));
+    }
+    let output = std::process::Command::new("reg")
+        .args([
+            "add",
+            r"HKCU\Software\Microsoft\Command Processor",
+            "/v",
+            "AutoRun",
+            "/t",
+            "REG_SZ",
+            "/d",
+            &updated,
+            "/f",
+        ])
+        .output()
+        .map_err(|error| InitError::Io {
+            action: "update Command Prompt AutoRun",
+            path: path.to_path_buf(),
+            source: error,
+        })?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let detail = String::from_utf8_lossy(&output.stderr);
+    Err(InitError::Usage(format!(
+        "could not update Command Prompt AutoRun: {}",
+        detail.trim()
+    )))
+}
+
+fn strip_autorun(existing: Option<&str>, path: &Path) -> Option<String> {
+    let existing = existing.map(str::trim).filter(|value| !value.is_empty())?;
+    let path = path.display().to_string().to_ascii_lowercase();
+    let kept: Vec<&str> = existing
+        .split(" & ")
+        .map(str::trim)
+        .filter(|part| !part.is_empty() && !part.to_ascii_lowercase().contains(&path))
+        .collect();
+    if kept.len() == existing.split(" & ").filter(|part| !part.trim().is_empty()).count() {
+        return None;
+    }
+    Some(kept.join(" & "))
+}
+
 fn detect_newline(contents: &str) -> &'static str {
     if contents.contains("\r\n") {
         "\r\n"
