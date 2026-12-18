@@ -13,6 +13,7 @@ last_updated: 2026-12-14
 
 - [npm naming and migration plan](distribution/npm-migration.md)
 - [Windows release builds](distribution/windows-builds.md)
+- [Manual multi-platform release builds](distribution/multiplatform-builds.md)
 
 Internal specifications for devnotify, kept alongside the code. This folder is the
 reference for future user documentation and for agents working on the repository.
