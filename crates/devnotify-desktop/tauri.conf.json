@@ -5,8 +5,8 @@
   "identifier": "dev.devnotify.desktop",
   "build": {
     "frontendDist": "../ui/dist",
-    "beforeBuildCommand": "npm run build --prefix ../ui",
-    "beforeDevCommand": "npm run dev --prefix ../ui",
+    "beforeBuildCommand": "npm run build --prefix ui",
+    "beforeDevCommand": "npm run dev --prefix ui",
     "devUrl": "http://localhost:1420"
   },
   "app": {
