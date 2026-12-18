@@ -76,7 +76,8 @@ def build(source, output, version, targets):
         windows = "windows" in target
         copy_binary(archive, directory / ("devnotify.exe" if windows else "devnotify"), windows)
 
-    tarball = output / f"devnotify-{version}.tgz"
+    archive_name = metadata["name"].lstrip("@").replace("/", "-")
+    tarball = output / f"{archive_name}-{version}.tgz"
     with tarfile.open(tarball, "w:gz") as tar:
         for path in sorted(package.rglob("*")):
             if not path.is_file():

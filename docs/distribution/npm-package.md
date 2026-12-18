@@ -1,6 +1,6 @@
 # npm package and manual publication
 
-The `devnotify` npm package contains the native CLI for Windows x64, Linux x64
+The `@devnotify/cli` npm package contains the native CLI for Windows x64, Linux x64
 GNU, macOS arm64 and macOS x64. Node.js 18 or newer runs the launcher. No
 post-install download is needed. The desktop app remains a separate installer.
 
@@ -12,7 +12,7 @@ Use the version recorded in those manifests. For example, in PowerShell
 
 ```powershell
 python scripts/package_npm.py --input .\release-artifacts --output .\target\npm-release --version 2.0.0
-npm install -g .\target\npm-release\devnotify-2.0.0.tgz
+npm install -g .\target\npm-release\devnotify-cli-2.0.0.tgz
 devnotify --version
 devnotify --help
 ```
@@ -25,13 +25,13 @@ package is marked private and cannot be published.
 
 ## Manual publication
 
-1. Align the workspace version with the intended release, then rebuild all four
-   artifacts. The migration plan proposes `2.0.0` for the Rust transition.
-2. Recheck that the npm name is available with `npm view devnotify`. Confirm the
+1. Rebuild all four artifacts from the release commit. The workspace uses
+   `2.0.0` for the Rust transition.
+2. Create or confirm ownership of the `@devnotify` npm organization. Confirm the
    npm account with `npm whoami` and inspect the tarball with
-   `npm publish .\target\npm-release\devnotify-2.0.0.tgz --dry-run`.
+   `npm publish .\target\npm-release\devnotify-cli-2.0.0.tgz --dry-run`.
 3. After testing the complete package, publish manually with
-   `npm publish .\target\npm-release\devnotify-2.0.0.tgz --access public`.
+   `npm publish .\target\npm-release\devnotify-cli-2.0.0.tgz --access public`.
 4. Verify a fresh global install from npm. Follow the [migration plan](npm-migration.md)
    for existing users and only then consider deprecating the old package.
 

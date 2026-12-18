@@ -1,5 +1,5 @@
 {
-  "name": "devnotify",
+  "name": "@devnotify/cli",
   "version": "0.0.0",
   "description": "Desktop and Telegram notifications for terminal commands",
   "license": "MIT",

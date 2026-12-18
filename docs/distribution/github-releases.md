@@ -5,9 +5,8 @@ GitHub Actions and does not publish releases.
 
 ## Prepare
 
-1. Align the Cargo workspace, Tauri and release versions. The npm migration plan
-   proposes `2.0.0` for the breaking Rust transition. Confirm the version
-   before tagging.
+1. Confirm the Cargo workspace and Tauri versions match the release version.
+   The Rust release is set to `2.0.0`.
 2. Choose the release commit and create its version tag. Push the tag when
    ready. Run **Release builds** against that tag and wait for the jobs to pass.
 3. Confirm the workflow run's commit matches the tag. Download the artifacts

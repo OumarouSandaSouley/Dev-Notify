@@ -14,6 +14,7 @@ last_updated: 2026-12-14
 - [npm naming and migration plan](distribution/npm-migration.md)
 - [npm package and manual publication](distribution/npm-package.md)
 - [crates.io publication](distribution/crates-io.md)
+- [WinGet publication](distribution/winget.md)
 - [Windows release builds](distribution/windows-builds.md)
 - [Manual multi-platform release builds](distribution/multiplatform-builds.md)
 - [Manual GitHub Releases](distribution/github-releases.md)

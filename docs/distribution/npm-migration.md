@@ -2,15 +2,10 @@
 
 ## Public name
 
-Use `devnotify` as the target unscoped npm package name and keep
-`devnotify` as the executable name. This avoids a personal name in the
-installation command. The registry returned 404 for `devnotify` on
-2026-12-18. Recheck immediately before publishing. A 404 does not reserve
-the name or guarantee that npm will accept a publication.
-
-If the name is unavailable, consider `@devnotify/cli` after establishing
-ownership of the `@devnotify` npm scope. Its registry lookup also returned
-404 on 2026-12-18. Keep the executable name unchanged.
+Use `@devnotify/cli` as the proposed npm package name and keep `devnotify`
+as the executable name. npm rejected the unscoped `devnotify` name as too
+similar to `dev-notify`. Publishing requires ownership of the `@devnotify`
+organization scope. Confirm availability and ownership before publishing.
 
 ## Existing package
 
@@ -34,12 +29,11 @@ metadata points to Dev-Notify. This is the previous JavaScript distribution.
 
    ```powershell
    npm uninstall -g @oumarou_sanda_souley/devnotify
-   npm install -g devnotify
+   npm install -g @devnotify/cli
    devnotify --version
    ```
 
-   If the fallback scope is used, substitute `@devnotify/cli` in the install
-   command. Local project dependencies require a separate migration.
+   Local project dependencies require a separate migration.
 5. Verify existing configuration and command behavior with the new release.
    Document any compatibility changes before deprecating the old package.
 
