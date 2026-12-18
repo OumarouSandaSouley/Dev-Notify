@@ -1,0 +1,13 @@
+{
+  "name": "devnotify",
+  "version": "0.0.0",
+  "description": "Desktop and Telegram notifications for terminal commands",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/OumarouSandaSouley/Dev-Notify.git"
+  },
+  "engines": { "node": ">=18" },
+  "bin": { "devnotify": "bin/devnotify.cjs" },
+  "files": ["bin/", "targets.cjs", "vendor/", "LICENSE", "README.md"]
+}

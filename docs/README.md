@@ -12,6 +12,7 @@ last_updated: 2026-12-14
 ## Distribution
 
 - [npm naming and migration plan](distribution/npm-migration.md)
+- [npm package and manual publication](distribution/npm-package.md)
 - [Windows release builds](distribution/windows-builds.md)
 - [Manual multi-platform release builds](distribution/multiplatform-builds.md)
 - [Manual GitHub Releases](distribution/github-releases.md)
