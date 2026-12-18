@@ -9,8 +9,8 @@ use crate::audio::{AudioBackend, ChimeKind, RodioAudioBackend};
 use crate::runner::RunResult;
 use crate::{ExecutionStatus, NotifyConfig};
 
-const BUNDLED_SUCCESS_ICON_PNG: &[u8] = include_bytes!("../../../assets/success.png");
-const BUNDLED_FAILURE_ICON_PNG: &[u8] = include_bytes!("../../../assets/failure.png");
+const BUNDLED_SUCCESS_ICON_PNG: &[u8] = include_bytes!("../assets/success.png");
+const BUNDLED_FAILURE_ICON_PNG: &[u8] = include_bytes!("../assets/failure.png");
 
 #[cfg(target_os = "windows")]
 const WINDOWS_APP_ID: &str = "dev.devnotify.cli";

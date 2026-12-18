@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./style.css";
+import { version } from "../package.json";
 
 const iconPaths = {
   history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -195,7 +196,7 @@ function shell(content, activeScreen) {
         <button class="nav-item ${activeScreen === "history" ? "active" : ""}" data-action="screen-history" ${activeScreen === "history" ? 'aria-current="page"' : ""}>${icon("history")}<span>History</span></button>
         <button class="nav-item ${activeScreen === "settings" ? "active" : ""}" data-action="screen-settings" ${activeScreen === "settings" ? 'aria-current="page"' : ""}>${icon("settings")}<span>Settings</span></button>
       </nav>
-      <div class="sidebar-bottom"><div class="read-only-note">${icon("info", 17)}<span><strong>Read-only view</strong><small>Uses your local history database</small></span></div><div class="app-version">v0.1.0</div></div>
+      <div class="sidebar-bottom"><div class="read-only-note">${icon("info", 17)}<span><strong>Read-only view</strong><small>Uses your local history database</small></span></div><div class="app-version">v${version}</div></div>
     </aside>
     <main class="main-area">
       ${content}
@@ -213,7 +214,7 @@ function historyShell(center, detail, active = "history") {
       </nav>
       <div class="hx-side-foot">
         <div class="hx-note">${icon("info", 15)}<span><strong>Read-only view</strong><small>Uses your local history database</small></span></div>
-        <div class="hx-version">v0.1.0</div>
+        <div class="hx-version">v${version}</div>
       </div>
     </aside>
     <div class="hx-body ${detail ? "with-detail" : ""}">
@@ -441,7 +442,7 @@ function settingsMarkup(settings, selected) {
     </section>
     <section class="hx-set-card">
       <span class="hx-set-icon">${icon("info", 18)}</span>
-      <div class="hx-set-copy"><h2>About</h2><p>DevNotify v0.1.0 — A simple, fast and open source tool.</p></div>
+      <div class="hx-set-copy"><h2>About</h2><p>DevNotify v${version} — A simple, fast and open source tool.</p></div>
       <button class="hx-docs" data-action="open-docs">${icon("external", 14)} View Documentation</button>
     </section>`;
 }

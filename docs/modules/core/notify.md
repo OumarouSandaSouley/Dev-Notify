@@ -76,7 +76,7 @@ exists; otherwise the PowerShell app ID is used.
 
 ## Icon cache
 
-- Embeds `assets/success.png` and `assets/failure.png`.
+- Embeds `crates/devnotify-core/assets/success.png` and `failure.png`.
 - Writes to `<temp>/devnotify/<name>` when the size differs.
 - Returns `None` on any filesystem failure; notification still proceeds.
 

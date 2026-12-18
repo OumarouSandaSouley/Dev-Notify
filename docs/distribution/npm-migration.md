@@ -25,7 +25,7 @@ metadata points to Dev-Notify. This is the previous JavaScript distribution.
    Publish manually after testing installation and `devnotify --version`.
 2. Treat the Rust transition as a breaking release. Plan version `2.0.0`
    for the public distribution and align the workspace and release metadata
-   before the first release. The workspace currently reports `0.1.0`.
+   before the first release. The workspace now uses `2.0.0`.
 3. Keep the old scoped package available. After the new package is published
    and verified, add a deprecation notice pointing to the new installation
    instructions. Do not silently replace the old package with a redirect.
