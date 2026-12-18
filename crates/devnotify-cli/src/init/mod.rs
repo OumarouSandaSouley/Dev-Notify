@@ -22,6 +22,24 @@ pub use config::{
 };
 pub use rules::RuleSet;
 
+/// Available shells for interactive setup.
+pub fn available_shell_choices() -> Vec<(Shell, &'static str)> {
+    available_shells().into_iter().map(|shell| (shell, shell.label())).collect()
+}
+
+/// Configuration directory used by DevNotify.
+pub fn settings_directory() -> Option<PathBuf> {
+    config::config_path()?.parent().map(Path::to_path_buf)
+}
+
+/// Install wrappers with the requested Telegram behavior in a shell profile.
+pub fn install_telegram_wrappers(shell: Shell, telegram: bool) -> Result<PathBuf, InitError> {
+    let (rules, _) = resolve_rules(&InitOptions::default())?;
+    let profile = shell.profile()?;
+    installer::install_with_telegram(&profile, shell, &rules, telegram)?;
+    Ok(profile)
+}
+
 /// Shells accepted by `devnotify init <shell>`.
 pub const SUPPORTED_SHELLS: &str = "bash, zsh, powershell, pwsh, cmd";
 
@@ -340,7 +358,8 @@ pub fn shell_has_wrapper(shell: Shell) -> bool {
         return false;
     };
     let (start, _) = installer::markers_for(shell);
-    text.lines().any(|line| line.trim_end_matches('\r') == start)
+    text.lines()
+        .any(|line| line.trim_end_matches('\r') == start)
 }
 
 pub fn apply_shell_selection(enabled: &[String], rules: &RuleSet) -> Vec<String> {

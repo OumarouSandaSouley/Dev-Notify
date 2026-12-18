@@ -1,6 +1,7 @@
 //! Entrypoint for the `devnotify` CLI binary.
 
 mod inbox;
+mod telegram_setup;
 
 use devnotify_cli::init;
 
@@ -27,6 +28,10 @@ enum CliAction {
     EmitHelp,
     UiHelp,
     RetryHelp,
+    TelegramTest,
+    TelegramHelp,
+    SetupTelegram,
+    SetupHelp,
     MissingCommand,
     InvalidFlag(String),
     History {
@@ -40,6 +45,7 @@ enum CliAction {
         config: NotifyConfig,
         explicit_desktop: bool,
         explicit_sound: bool,
+        telegram: bool,
         cmd: Vec<String>,
     },
 }
@@ -56,6 +62,7 @@ where
     let mut config = NotifyConfig::default();
     let mut explicit_desktop = false;
     let mut explicit_sound = false;
+    let mut telegram = false;
     let mut idx = 0;
 
     while idx < args.len() {
@@ -67,6 +74,7 @@ where
                 config.sound = true;
                 explicit_sound = true;
             }
+            "--telegram" => telegram = true,
             "--no-sound" => {
                 config.sound = false;
                 explicit_sound = true;
@@ -104,6 +112,7 @@ where
                         config,
                         explicit_desktop,
                         explicit_sound,
+                        telegram,
                         cmd: rest,
                     }
                 };
@@ -120,6 +129,24 @@ where
             "retry" if idx == 0 => {
                 return parse_retry_args(&args[1..]);
             }
+            "telegram-test" if idx == 0 => {
+                return match &args[1..] {
+                    [] => CliAction::TelegramTest,
+                    [arg] if arg == "--help" || arg == "-h" => CliAction::TelegramHelp,
+                    _ => CliAction::InvalidFlag("telegram-test accepts no arguments".to_owned()),
+                };
+            }
+            "setup" if idx == 0 => {
+                return match &args[1..] {
+                    [arg] if arg == "telegram" => CliAction::SetupTelegram,
+                    [] => CliAction::SetupHelp,
+                    [arg] if arg == "--help" || arg == "-h" => CliAction::SetupHelp,
+                    [name, flag] if name == "telegram" && (flag == "--help" || flag == "-h") => {
+                        CliAction::SetupHelp
+                    }
+                    _ => CliAction::InvalidFlag("usage: devnotify setup telegram".to_owned()),
+                };
+            }
             "init" if idx == 0 => {
                 return parse_init_args(&args[1..]);
             }
@@ -131,6 +158,7 @@ where
                     config,
                     explicit_desktop,
                     explicit_sound,
+                    telegram,
                     cmd: args[idx..].to_vec(),
                 };
             }
@@ -273,6 +301,39 @@ fn format_duration_ms(ms: u64) -> String {
         format!("{ms}ms")
     } else {
         format!("{:.1}s", ms as f64 / 1000.0)
+    }
+}
+
+fn run_telegram_test<WOut: Write, WErr: Write>(out: &mut WOut, err: &mut WErr) -> ExitCode {
+    use devnotify_core::{AlertPayload, NotifierPlugin, TelegramNotifier};
+
+    let (token, chat_id) = match telegram_setup::credentials() {
+        Ok(credentials) => credentials,
+        Err(error) => {
+            let _ = writeln!(err, "devnotify: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let notifier = match TelegramNotifier::new(token, chat_id) {
+        Ok(notifier) => notifier,
+        Err(error) => {
+            let _ = writeln!(err, "devnotify: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let alert = AlertPayload {
+        command: "Telegram test".to_owned(),
+        exit_code: 0,
+        status: ExecutionStatus::Succeeded,
+        duration: Duration::ZERO,
+        failure_excerpt: None,
+    };
+    match notifier.deliver(&alert) {
+        Ok(()) => write_stdout_line(out, "Telegram test message sent."),
+        Err(error) => {
+            let _ = writeln!(err, "devnotify: {error}");
+            ExitCode::FAILURE
+        }
     }
 }
 
@@ -528,6 +589,10 @@ where
         CliAction::EmitHelp => write_stdout_line(out, format_emit_help()),
         CliAction::UiHelp => write_stdout_line(out, format_ui_help()),
         CliAction::RetryHelp => write_stdout_line(out, format_retry_help()),
+        CliAction::TelegramHelp => write_stdout_line(out, "Usage: devnotify telegram-test\nSet DEVNOTIFY_TELEGRAM_BOT_TOKEN and DEVNOTIFY_TELEGRAM_CHAT_ID to send a test message."),
+        CliAction::TelegramTest => run_telegram_test(out, err),
+        CliAction::SetupHelp => write_stdout_line(out, "Usage: devnotify setup telegram\nConfigure Telegram and select shells for automatic notifications."),
+        CliAction::SetupTelegram => telegram_setup::run(io::stdin().is_terminal(), out, err),
         CliAction::MissingCommand => {
             let _ = writeln!(err, "{}", format_help());
             ExitCode::from(2)
@@ -545,6 +610,7 @@ where
             mut config,
             explicit_desktop,
             explicit_sound,
+            telegram,
             cmd,
         } => {
             if let Ok(enabled) = init::notifications_enabled() {
@@ -594,6 +660,15 @@ where
             for warning in report.warnings() {
                 let _ = writeln!(err, "devnotify: warning: {warning}");
             }
+            if telegram {
+                use devnotify_core::{AlertPayload, NotifierPlugin, TelegramNotifier};
+                let delivery = telegram_setup::credentials()
+                    .and_then(|(token, chat_id)| TelegramNotifier::new(token, chat_id))
+                    .and_then(|notifier| notifier.deliver(&AlertPayload::from(&event)));
+                if let Err(error) = delivery {
+                    let _ = writeln!(err, "devnotify: warning: {error}");
+                }
+            }
 
             to_exit_code(result.exit_code)
         }
@@ -617,6 +692,10 @@ mod tests {
 
     #[test]
     fn parses_help_version_history_and_flags() {
+        assert!(matches!(
+            parse_args(["--telegram", "--", "cargo", "test"].map(str::to_owned)),
+            CliAction::Run { telegram: true, cmd, .. } if cmd == ["cargo", "test"]
+        ));
         assert_eq!(parse_args(["--help".to_owned()]), CliAction::Help);
         assert_eq!(parse_args(["-h".to_owned()]), CliAction::Help);
         assert_eq!(parse_args(["--version".to_owned()]), CliAction::Version);
@@ -648,6 +727,7 @@ mod tests {
                 config: NotifyConfig::default(),
                 explicit_desktop: false,
                 explicit_sound: false,
+                telegram: false,
                 cmd: vec!["-V".to_owned()],
             }
         );
@@ -669,6 +749,7 @@ mod tests {
                 },
                 explicit_desktop: false,
                 explicit_sound: true,
+                telegram: false,
                 cmd: vec!["cargo".to_owned(), "test".to_owned()],
             }
         );

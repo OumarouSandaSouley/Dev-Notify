@@ -373,6 +373,38 @@ dev-notify/
 └── README.md
 ```
 
+## Telegram notifications
+
+Run the interactive setup to save your bot token and chat ID and select the
+shells that should send Telegram alerts for wrapped commands.
+After entering the token, send `/start` to your bot and press Enter in the
+setup. DevNotify fetches available chats for selection. Manual entry remains
+available when no updates are available or a webhook is active.
+
+```powershell
+devnotify setup telegram
+```
+
+Available shells include cmd, PowerShell, pwsh, bash and zsh when detected.
+Use space to select shells and Enter to confirm. Open a new terminal after
+setup. The configured command prefixes are taken from the existing DevNotify
+rules. Run setup again to change the shell selection. Running `devnotify init`
+can replace the wrappers, so rerun Telegram setup after changing them.
+
+Settings are stored locally in `telegram.toml` beside `config.toml`. The bot
+token is stored in that file as plain text. Environment variables override saved
+values when set. Use `devnotify telegram-test` to send a fixed test message.
+
+Set `DEVNOTIFY_TELEGRAM_BOT_TOKEN` and `DEVNOTIFY_TELEGRAM_CHAT_ID` in your shell, then run
+
+```powershell
+cargo run -p devnotify-cli -- --telegram -- cargo test -p devnotify-core
+```
+
+The flag sends the command result and any failure excerpt to Telegram. Check command arguments and output for sensitive information before enabling it. Delivery errors are reported as warnings and preserve the command exit code.
+
+Use `devnotify telegram-test` for a fixed test message.
+
 ## Contributing
 
 Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, coding conventions and how to open a good pull request.

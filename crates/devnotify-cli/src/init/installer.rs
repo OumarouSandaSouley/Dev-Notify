@@ -44,6 +44,15 @@ pub struct InstallOutcome {
 
 /// Installs the rendered block for `shell` into `profile`.
 pub fn install(profile: &Path, shell: Shell, rules: &RuleSet) -> Result<InstallOutcome, InitError> {
+    install_with_telegram(profile, shell, rules, false)
+}
+
+pub(super) fn install_with_telegram(
+    profile: &Path,
+    shell: Shell,
+    rules: &RuleSet,
+    telegram: bool,
+) -> Result<InstallOutcome, InitError> {
     let existing = match fs::read_to_string(profile) {
         Ok(contents) => Some(contents),
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
@@ -65,9 +74,9 @@ pub fn install(profile: &Path, shell: Shell, rules: &RuleSet) -> Result<InstallO
             } else {
                 "\n"
             });
-    let block = scripts::render_block(shell, rules, newline);
+    let block = scripts::render_block_with_telegram(shell, rules, newline, telegram);
     let hook_changed = if matches!(shell, Shell::Cmd) {
-        write_cmd_hook(profile, rules, newline)?
+        write_cmd_hook(profile, rules, newline, telegram)?
     } else {
         false
     };
@@ -270,7 +279,12 @@ fn strip_autorun(existing: Option<&str>, path: &Path) -> Option<String> {
         .map(str::trim)
         .filter(|part| !part.is_empty() && !part.to_ascii_lowercase().contains(&path))
         .collect();
-    if kept.len() == existing.split(" & ").filter(|part| !part.trim().is_empty()).count() {
+    if kept.len()
+        == existing
+            .split(" & ")
+            .filter(|part| !part.trim().is_empty())
+            .count()
+    {
         return None;
     }
     Some(kept.join(" & "))
@@ -284,9 +298,14 @@ fn detect_newline(contents: &str) -> &'static str {
     }
 }
 
-fn write_cmd_hook(profile: &Path, rules: &RuleSet, newline: &str) -> Result<bool, InitError> {
+fn write_cmd_hook(
+    profile: &Path,
+    rules: &RuleSet,
+    newline: &str,
+    telegram: bool,
+) -> Result<bool, InitError> {
     let path = profile.with_file_name(CMD_HOOK_FILE);
-    let body = scripts::render_cmd_hook(rules, newline);
+    let body = scripts::render_cmd_hook_with_telegram(rules, newline, telegram);
     let current = fs::read_to_string(&path).ok();
     if current.as_deref() == Some(body.as_str()) {
         return Ok(false);
