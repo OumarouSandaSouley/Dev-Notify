@@ -1,5 +1,6 @@
 [package]
 name = "devnotify-desktop"
+publish = false
 description = "Accessible desktop companion for DevNotify execution history"
 version.workspace = true
 edition.workspace = true

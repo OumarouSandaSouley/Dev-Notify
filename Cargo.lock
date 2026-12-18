@@ -781,7 +781,7 @@ dependencies = [
 
 [[package]]
 name = "devnotify-cli"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "devnotify-core",
  "dialoguer",
@@ -793,7 +793,7 @@ dependencies = [
 
 [[package]]
 name = "devnotify-core"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "directories",
  "notify-rust",
@@ -808,7 +808,7 @@ dependencies = [
 
 [[package]]
 name = "devnotify-desktop"
-version = "0.1.0"
+version = "2.0.0"
 dependencies = [
  "devnotify-cli",
  "devnotify-core",

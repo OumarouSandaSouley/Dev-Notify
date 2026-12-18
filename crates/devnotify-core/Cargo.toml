@@ -6,6 +6,10 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["notifications", "terminal", "cli"]
+categories = ["command-line-utilities"]
 
 [dependencies]
 directories.workspace = true
