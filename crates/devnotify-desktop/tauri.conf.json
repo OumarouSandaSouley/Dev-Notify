@@ -35,7 +35,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "icon": ["icons/icon.ico"],
+    "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"],
     "category": "Utility",
     "shortDescription": "A quiet home for your recent command runs",
     "longDescription": "A local, read-only desktop companion for recent DevNotify command executions."
