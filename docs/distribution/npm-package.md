@@ -25,8 +25,8 @@ package is marked private and cannot be published.
 
 ## Manual publication
 
-1. Rebuild all four artifacts from the release commit. The workspace uses
-   `2.0.0` for the Rust transition.
+1. Align the workspace version with the intended release, then rebuild all four
+   artifacts. The migration plan proposes `2.0.0` for the Rust transition.
 2. Recheck that the npm name is available with `npm view devnotify`. Confirm the
    npm account with `npm whoami` and inspect the tarball with
    `npm publish .\target\npm-release\devnotify-2.0.0.tgz --dry-run`.
