@@ -9,6 +9,10 @@ last_updated: 2026-12-14
 
 # devnotify documentation
 
+## Distribution
+
+- [npm naming and migration plan](distribution/npm-migration.md)
+
 Internal specifications for devnotify, kept alongside the code. This folder is the
 reference for future user documentation and for agents working on the repository.
 
