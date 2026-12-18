@@ -10,15 +10,19 @@ pub mod audio;
 pub mod estimate;
 pub mod excerpt;
 pub mod focus;
+pub mod notifier_plugin;
 pub mod notify;
 pub mod rules;
 pub mod runner;
 pub mod storage;
+pub mod telegram;
 
 pub use audio::{chime_sample_rate, synthesize_chime, AudioBackend, ChimeKind, RodioAudioBackend};
 pub use estimate::{compute_baseline, estimate_progress, DurationBaseline, ProgressEstimate};
 pub use excerpt::{FailureExcerptBuffer, FAILURE_EXCERPT_MAX_LINES};
 pub use focus::{FocusDetector, OsFocusDetector, TerminalFocus};
+pub use notifier_plugin::{AlertPayload, DeliveryResult, NotifierPlugin};
+pub use telegram::TelegramNotifier;
 pub use notify::{
     build_desktop_notification, deliver_alert_with, deliver_native_alert, CompletionEvent,
     DeliveryReport, DesktopNotification, NativeNotificationBackend, NotificationBackend,

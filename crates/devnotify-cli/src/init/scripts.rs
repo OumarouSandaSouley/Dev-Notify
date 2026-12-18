@@ -55,6 +55,15 @@ fn build_trie(rules: &RuleSet) -> TrieNode {
 /// `eval "$(devnotify init bash)"` on every supported shell.
 #[must_use]
 pub fn render_block(shell: Shell, rules: &RuleSet, newline: &str) -> String {
+    render_block_with_telegram(shell, rules, newline, false)
+}
+
+pub(super) fn render_block_with_telegram(
+    shell: Shell,
+    rules: &RuleSet,
+    newline: &str,
+    telegram: bool,
+) -> String {
     let (start, end) = markers_for(shell);
     let comment = if matches!(shell, Shell::Cmd) {
         "rem"
@@ -75,8 +84,8 @@ pub fn render_block(shell: Shell, rules: &RuleSet, newline: &str) -> String {
     }
 
     match shell.family() {
-        Family::Posix => lines.extend(posix_lines(rules)),
-        Family::PowerShell => lines.extend(powershell_lines(rules)),
+        Family::Posix => lines.extend(posix_lines(rules, telegram)),
+        Family::PowerShell => lines.extend(powershell_lines(rules, telegram)),
         Family::Cmd => lines.extend(cmd_autorun_lines(rules)),
     }
 
@@ -87,7 +96,7 @@ pub fn render_block(shell: Shell, rules: &RuleSet, newline: &str) -> String {
     block
 }
 
-fn posix_lines(rules: &RuleSet) -> Vec<String> {
+fn posix_lines(rules: &RuleSet, telegram: bool) -> Vec<String> {
     let mut lines = vec![
         String::new(),
         "_devnotify_wrapper_enabled() {".to_owned(),
@@ -119,7 +128,8 @@ fn posix_lines(rules: &RuleSet) -> Vec<String> {
         lines.push(format!(
             "  if _devnotify_wrapper_enabled && _devnotify_should_wrap {root} \"$@\"; then"
         ));
-        lines.push(format!("    command devnotify {root} \"$@\""));
+        let options = if telegram { "--telegram -- " } else { "" };
+        lines.push(format!("    command devnotify {options}{root} \"$@\""));
         lines.push("  else".to_owned());
         lines.push(format!("    command {root} \"$@\""));
         lines.push("  fi".to_owned());
@@ -164,7 +174,7 @@ fn render_posix_node(node: &TrieNode, depth: usize, indent: usize, lines: &mut V
     lines.push(format!("{pad}esac"));
 }
 
-fn powershell_lines(rules: &RuleSet) -> Vec<String> {
+fn powershell_lines(rules: &RuleSet, telegram: bool) -> Vec<String> {
     let mut lines = vec![
         String::new(),
         "function global:_DevNotifyWrapperEnabled {".to_owned(),
@@ -229,7 +239,8 @@ fn powershell_lines(rules: &RuleSet) -> Vec<String> {
         );
         lines.push("      return".to_owned());
         lines.push("    }".to_owned());
-        lines.push(format!("    & $devnotify.Source '{root}' @args"));
+        let options = if telegram { "--telegram -- " } else { "" };
+        lines.push(format!("    & $devnotify.Source {options}'{root}' @args"));
         lines.push("  } else {".to_owned());
         lines.push("    & $target.Source @args".to_owned());
         lines.push("  }".to_owned());
@@ -252,7 +263,16 @@ fn cmd_autorun_lines(rules: &RuleSet) -> Vec<String> {
 /// The first argument is the command name. Remaining arguments are the user's
 /// argv. `where.exe` resolves the real executable so the macro does not recurse.
 #[must_use]
+#[cfg(test)]
 pub fn render_cmd_hook(rules: &RuleSet, newline: &str) -> String {
+    render_cmd_hook_with_telegram(rules, newline, false)
+}
+
+pub(super) fn render_cmd_hook_with_telegram(
+    rules: &RuleSet,
+    newline: &str,
+    telegram: bool,
+) -> String {
     let mut lines = vec![
         "@echo off".to_owned(),
         "setlocal EnableExtensions".to_owned(),
@@ -274,7 +294,12 @@ pub fn render_cmd_hook(rules: &RuleSet, newline: &str) -> String {
         ":wrap".to_owned(),
         "call :find_real devnotify".to_owned(),
         "if errorlevel 1 goto missing_devnotify".to_owned(),
-        "call \"%FOUND%\" %ROOT% %USER_ARGS%".to_owned(),
+        if telegram {
+            "call \"%FOUND%\" --telegram -- %ROOT% %USER_ARGS%"
+        } else {
+            "call \"%FOUND%\" %ROOT% %USER_ARGS%"
+        }
+        .to_owned(),
         "exit /b %ERRORLEVEL%".to_owned(),
         ":real".to_owned(),
         "call :find_real %ROOT%".to_owned(),
@@ -367,6 +392,21 @@ fn render_powershell_node(node: &TrieNode, index: usize, indent: usize, lines: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn telegram_wrappers_pass_the_flag_for_each_shell_family() {
+        let rules = RuleSet::from_strs(["cargo test"]).unwrap();
+        for shell in [Shell::Bash, Shell::Zsh, Shell::Powershell, Shell::Pwsh] {
+            assert!(render_block_with_telegram(shell, &rules, "\n", true).contains("--telegram --"));
+            assert!(
+                !render_block_with_telegram(shell, &rules, "\n", false).contains("--telegram --")
+            );
+        }
+        assert!(
+            render_cmd_hook_with_telegram(&rules, "\r\n", true).contains("--telegram -- %ROOT%")
+        );
+        assert!(!render_cmd_hook_with_telegram(&rules, "\r\n", false).contains("--telegram --"));
+    }
     use crate::init::installer::{END_MARKER, START_MARKER};
     use crate::init::rules::RuleSet;
 

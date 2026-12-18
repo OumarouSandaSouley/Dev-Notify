@@ -139,3 +139,32 @@ fn devnotify_binary_reports_missing_executable() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("devnotify:"));
 }
+
+#[test]
+fn telegram_configuration_error_preserves_command_exit_code() {
+    let output = Command::new(env!("CARGO_BIN_EXE_devnotify"))
+        .env_remove("DEVNOTIFY_TELEGRAM_BOT_TOKEN")
+        .env_remove("DEVNOTIFY_TELEGRAM_CHAT_ID")
+        .env(
+            "DEVNOTIFY_CONFIG",
+            env::temp_dir()
+                .join(format!("devnotify-no-settings-{}", std::process::id()))
+                .join("config.toml"),
+        )
+        .env(CHILD_ENV, "fail_7")
+        .args([
+            "--no-desktop",
+            "--no-sound",
+            "--telegram",
+            "--",
+            &env::current_exe().unwrap().to_string_lossy(),
+            "--exact",
+            "child_helper",
+            "--nocapture",
+        ])
+        .output()
+        .expect("run command with Telegram unconfigured");
+    assert_eq!(output.status.code(), Some(7));
+    assert!(String::from_utf8_lossy(&output.stderr)
+        .contains("Telegram bot token and chat ID are required"));
+}
