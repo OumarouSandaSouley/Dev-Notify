@@ -44,6 +44,8 @@ jobs:
         run: npm ci --prefix crates/ui
       - name: Test release packaging
         run: python -m unittest discover -s scripts/tests -v
+      - name: Test npm launcher
+        run: node --test packaging/npm/tests/targets.test.cjs
       - name: Test CLI and core
         run: cargo test --locked --release -p devnotify-core -p devnotify-cli
       - name: Build CLI
@@ -53,6 +55,8 @@ jobs:
         run: node ../ui/node_modules/@tauri-apps/cli/tauri.js build --bundles ${{ matrix.bundle }} -- --locked
       - name: Package and smoke-test artifacts
         run: python scripts/package_release.py --bundle ${{ matrix.bundle }}
+      - name: Test global npm installation
+        run: python scripts/smoke_npm.py --input target/distribution/multi
       - uses: actions/upload-artifact@v4
         with:
           name: devnotify-${{ matrix.label }}
