@@ -16,6 +16,7 @@ last_updated: 2026-12-14
 - [crates.io publication](distribution/crates-io.md)
 - [WinGet publication](distribution/winget.md)
 - [Homebrew distribution](distribution/homebrew.md)
+- [Scoop package](distribution/scoop.md)
 - [Windows release builds](distribution/windows-builds.md)
 - [Manual multi-platform release builds](distribution/multiplatform-builds.md)
 - [Manual GitHub Releases](distribution/github-releases.md)

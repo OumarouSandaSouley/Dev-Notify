@@ -1,0 +1,23 @@
+{
+  "version": "2.0.0",
+  "description": "Desktop and Telegram notifications for terminal commands",
+  "homepage": "https://github.com/OumarouSandaSouley/Dev-Notify",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/OumarouSandaSouley/Dev-Notify/releases/download/v2.0.0/devnotify-cli-2.0.0-x86_64-pc-windows-msvc.zip",
+      "hash": "38779aab74de4c37f0079d0d81d2c42acc12fc35e1593ec2fb68fa2f52a484e7"
+    }
+  },
+  "bin": "devnotify.exe",
+  "checkver": {
+    "github": "https://github.com/OumarouSandaSouley/Dev-Notify"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/OumarouSandaSouley/Dev-Notify/releases/download/v$version/devnotify-cli-$version-x86_64-pc-windows-msvc.zip"
+      }
+    }
+  }
+}
