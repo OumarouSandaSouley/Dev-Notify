@@ -4,6 +4,7 @@ members = [
     "crates/devnotify-core",
     "crates/devnotify-cli",
     "crates/devnotify-desktop",
+    "crates/devnotify-agent",
 ]
 
 [workspace.package]
