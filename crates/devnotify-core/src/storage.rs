@@ -192,6 +192,9 @@ pub struct TaskEventRecord {
     pub received_at_ms: i64,
 }
 
+/// Latest failed execution together with its saved argv, when available.
+type FailedExecutionWithArgs = (ExecutionRecord, Option<Vec<String>>);
+
 /// Embedded SQLite store for local command execution history.
 #[derive(Debug)]
 pub struct HistoryStore {
@@ -445,9 +448,7 @@ impl HistoryStore {
 
     /// Returns the latest failure and its saved argv, if one is available.
     /// Older rows may not have saved argv and return `None` for that value.
-    pub fn last_failed_with_args(
-        &self,
-    ) -> Result<Option<(ExecutionRecord, Option<Vec<String>>)>, StorageError> {
+    pub fn last_failed_with_args(&self) -> Result<Option<FailedExecutionWithArgs>, StorageError> {
         let mut stmt = self.conn.prepare(
             "SELECT id, command, cwd, status, exit_code, duration_ms,
                     failure_excerpt, started_at_ms, finished_at_ms, command_argv_json

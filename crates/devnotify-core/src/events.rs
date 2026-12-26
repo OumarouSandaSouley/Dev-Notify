@@ -665,19 +665,23 @@ const fn is_false(value: &bool) -> bool {
     !*value
 }
 
-fn validate_id(field: &'static str, value: &str) -> Result<(), EventValidationError> {
+pub(crate) fn is_valid_id(value: &str) -> bool {
     let valid_length = !value.is_empty() && value.chars().count() <= MAX_ID_CHARS;
     let valid_chars = value
         .bytes()
         .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-');
-    if valid_length && valid_chars {
+    valid_length && valid_chars
+}
+
+fn validate_id(field: &'static str, value: &str) -> Result<(), EventValidationError> {
+    if is_valid_id(value) {
         Ok(())
     } else {
         Err(EventValidationError::InvalidId { field })
     }
 }
 
-fn is_valid_source(value: &str) -> bool {
+pub(crate) fn is_valid_source(value: &str) -> bool {
     let mut bytes = value.bytes();
     let Some(first) = bytes.next() else {
         return false;
@@ -689,12 +693,19 @@ fn is_valid_source(value: &str) -> bool {
         })
 }
 
-fn validate_timestamp(field: &'static str, value: &str) -> Result<(), EventValidationError> {
+pub(crate) fn parse_utc_timestamp(value: &str) -> Option<OffsetDateTime> {
     let is_utc_designator = value.ends_with('Z') && value.as_bytes().get(10) == Some(&b'T');
-    if !is_utc_designator || OffsetDateTime::parse(value, &Rfc3339).is_err() {
-        Err(EventValidationError::InvalidTimestamp { field })
-    } else {
+    if !is_utc_designator {
+        return None;
+    }
+    OffsetDateTime::parse(value, &Rfc3339).ok()
+}
+
+fn validate_timestamp(field: &'static str, value: &str) -> Result<(), EventValidationError> {
+    if parse_utc_timestamp(value).is_some() {
         Ok(())
+    } else {
+        Err(EventValidationError::InvalidTimestamp { field })
     }
 }
 

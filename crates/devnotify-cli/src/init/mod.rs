@@ -24,7 +24,10 @@ pub use rules::RuleSet;
 
 /// Available shells for interactive setup.
 pub fn available_shell_choices() -> Vec<(Shell, &'static str)> {
-    available_shells().into_iter().map(|shell| (shell, shell.label())).collect()
+    available_shells()
+        .into_iter()
+        .map(|shell| (shell, shell.label()))
+        .collect()
 }
 
 /// Configuration directory used by DevNotify.

@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://devnotify.dev/schemas/commands/v1/command.schema.json",
+  "title": "DevNotify control command v1",
+  "description": "Versioned control command sent from the mobile app through the relay to a local DevNotify agent.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "command_id",
+    "idempotency_key",
+    "owner_id",
+    "device_id",
+    "session_id",
+    "issued_at",
+    "expires_at",
+    "type",
+    "payload"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "description": "Command schema version. Breaking changes increment this value."
+    },
+    "command_id": {
+      "$ref": "#/$defs/id",
+      "description": "Globally unique opaque identifier for this command."
+    },
+    "idempotency_key": {
+      "$ref": "#/$defs/id",
+      "description": "Idempotency key scoped to the authenticated owner. Identical replays return the stored record; reusing it for another target or payload conflicts."
+    },
+    "owner_id": {
+      "$ref": "#/$defs/id",
+      "description": "Authenticated user who issued the command."
+    },
+    "device_id": {
+      "$ref": "#/$defs/id",
+      "description": "Device the command is bound to."
+    },
+    "session_id": {
+      "$ref": "#/$defs/id",
+      "description": "Session the command is bound to."
+    },
+    "run_id": {
+      "$ref": "#/$defs/id",
+      "description": "Run inside the session. Required when type is interrupt."
+    },
+    "issued_at": {
+      "$ref": "#/$defs/timestamp",
+      "description": "RFC 3339 UTC timestamp with a trailing Z when the command was issued."
+    },
+    "expires_at": {
+      "$ref": "#/$defs/timestamp",
+      "description": "RFC 3339 UTC deadline with a trailing Z. Must be strictly later than issued_at; the command must not execute at or after this time."
+    },
+    "type": {
+      "enum": ["start", "resume", "message", "interrupt", "decision"],
+      "description": "Command type. Selects the payload schema."
+    },
+    "payload": {
+      "type": "object",
+      "description": "Type-specific payload. Unknown fields are allowed for forward compatibility."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "type": { "const": "start" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": { "payload": { "$ref": "#/$defs/startPayload" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "resume" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": { "payload": { "$ref": "#/$defs/resumePayload" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "message" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": { "payload": { "$ref": "#/$defs/messagePayload" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "interrupt" } },
+        "required": ["type"]
+      },
+      "then": {
+        "required": ["run_id"],
+        "properties": { "payload": { "$ref": "#/$defs/interruptPayload" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "decision" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": { "payload": { "$ref": "#/$defs/decisionPayload" } }
+      }
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "agent": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z$"
+    },
+    "startPayload": {
+      "type": "object",
+      "required": ["agent"],
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/agent"
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384
+        },
+        "cwd": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      }
+    },
+    "resumePayload": {
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384
+        }
+      }
+    },
+    "messagePayload": {
+      "type": "object",
+      "required": ["text"],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384
+        }
+      }
+    },
+    "interruptPayload": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "decisionPayload": {
+      "type": "object",
+      "required": ["approval_id", "decision"],
+      "properties": {
+        "approval_id": {
+          "$ref": "#/$defs/id"
+        },
+        "decision": {
+          "enum": ["approved", "denied"]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    }
+  }
+}

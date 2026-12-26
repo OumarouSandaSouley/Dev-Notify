@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 pub mod audio;
+pub mod commands;
 pub mod estimate;
 pub mod events;
 pub mod excerpt;
@@ -19,6 +20,13 @@ pub mod storage;
 pub mod telegram;
 
 pub use audio::{chime_sample_rate, synthesize_chime, AudioBackend, ChimeKind, RodioAudioBackend};
+pub use commands::{
+    ApprovalResolution, CommandBody, CommandLedger, CommandLedgerError, CommandOutcome,
+    CommandReceipt, CommandRecord, CommandRejection, CommandState, CommandValidationError,
+    ControlCommand, DecisionCommand, DecisionSource, InterruptCommand, MessageCommand,
+    ResumeCommand, StartCommand, COMMAND_SCHEMA_VERSION, MAX_AGENT_CHARS, MAX_CWD_CHARS,
+    MAX_MESSAGE_CHARS, MAX_PROMPT_CHARS, MAX_REASON_CHARS,
+};
 pub use estimate::{compute_baseline, estimate_progress, DurationBaseline, ProgressEstimate};
 pub use events::{
     sort_events_by_sequence, ApprovalDecision, ApprovalExpiredPayload, ApprovalRequestedPayload,
@@ -30,7 +38,6 @@ pub use events::{
 pub use excerpt::{FailureExcerptBuffer, FAILURE_EXCERPT_MAX_LINES};
 pub use focus::{FocusDetector, OsFocusDetector, TerminalFocus};
 pub use notifier_plugin::{AlertPayload, DeliveryResult, NotifierPlugin};
-pub use telegram::TelegramNotifier;
 pub use notify::{
     build_desktop_notification, deliver_alert_with, deliver_native_alert, CompletionEvent,
     DeliveryReport, DesktopNotification, NativeNotificationBackend, NotificationBackend,
@@ -46,6 +53,7 @@ pub use storage::{
     system_time_to_unix_ms, ExecutionRecord, HistoryStore, NewExecution, NewTaskEvent,
     StorageError, TaskEventRecord,
 };
+pub use telegram::TelegramNotifier;
 
 /// Crate version exposed for frontends and diagnostics.
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
