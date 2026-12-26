@@ -19,11 +19,11 @@ retain their normal behavior. A nonzero exit, including signal termination as
 represented by the runner, is reported as failure.
 
 Arguments, paths, error text and failure excerpts are omitted from events.
-`include_output` explicitly opts in to raw local `run.output` events. Binary
-chunks use base64 when they cannot be decoded as UTF-8. Raw output can contain
-secrets and remains in memory until drained or evicted. Do not forward it to a
-remote destination without the filtering planned in OUM-42. Durable storage and
-network synchronization are outside this module.
+`include_output` explicitly opts in to filtered local `run.output` events.
+The default runner can also opt in through `privacy.toml`. Invalid UTF-8 is
+discarded. See [output privacy](output-privacy.md) for filtering limits,
+per-project settings and retention. Durable storage and network synchronization
+are outside this module.
 
 The two stream readers serialize event insertion with a short in-memory lock.
 There are no external callbacks or network operations in that lock. Eviction can

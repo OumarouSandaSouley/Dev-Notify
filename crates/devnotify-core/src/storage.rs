@@ -320,6 +320,11 @@ impl HistoryStore {
             .map(serde_json::to_string)
             .transpose()
             .map_err(StorageError::SerializeCommandArgs)?;
+        let policy = crate::privacy::policy_for_directory(Path::new(&entry.cwd));
+        let failure_excerpt = entry
+            .failure_excerpt
+            .as_deref()
+            .map(|text| crate::privacy::redact_text(text, &policy));
 
         self.conn.execute(
             "INSERT INTO executions (
@@ -333,7 +338,7 @@ impl HistoryStore {
                 status_str,
                 entry.exit_code,
                 duration_i64,
-                entry.failure_excerpt,
+                failure_excerpt,
                 entry.started_at_ms,
                 entry.finished_at_ms,
                 command_argv_json,
@@ -347,7 +352,7 @@ impl HistoryStore {
             status: entry.status,
             exit_code: entry.exit_code,
             duration_ms: entry.duration_ms,
-            failure_excerpt: entry.failure_excerpt.clone(),
+            failure_excerpt,
             started_at_ms: entry.started_at_ms,
             finished_at_ms: entry.finished_at_ms,
         })
