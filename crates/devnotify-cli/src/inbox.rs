@@ -160,7 +160,7 @@ fn load_items(store: &HistoryStore) -> Result<Vec<InboxItem>, devnotify_core::St
     let executions = store.list_recent(INBOX_LIMIT)?;
     let mut items: Vec<InboxItem> = events.into_iter().map(InboxItem::from_event).collect();
     items.extend(executions.into_iter().map(InboxItem::from_execution));
-    items.sort_by(|left, right| right.occurred_at_ms.cmp(&left.occurred_at_ms));
+    items.sort_by_key(|item| std::cmp::Reverse(item.occurred_at_ms));
     items.truncate(INBOX_LIMIT);
     Ok(items)
 }

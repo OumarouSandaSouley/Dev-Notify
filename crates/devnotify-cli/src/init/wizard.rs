@@ -313,7 +313,7 @@ fn shell_catalog() -> Vec<(Shell, &'static str)> {
 }
 
 fn detected_shell_choices() -> Vec<(Shell, &'static str)> {
-    shells_for(|shell| super::shell_is_available(shell))
+    shells_for(super::shell_is_available)
 }
 
 fn shells_for(available: impl Fn(Shell) -> bool) -> Vec<(Shell, &'static str)> {
