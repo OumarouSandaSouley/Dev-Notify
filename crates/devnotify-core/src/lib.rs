@@ -16,6 +16,7 @@ pub mod notifier_plugin;
 pub mod notify;
 pub mod rules;
 pub mod runner;
+pub mod runner_events;
 pub mod storage;
 pub mod telegram;
 
@@ -47,8 +48,10 @@ pub use rules::{
     AlertDecision, SuppressionReason,
 };
 pub use runner::{
-    run_command, CommandSpec, OutputSink, OutputStream, RunError, RunResult, StdStreamSink,
+    run_command, run_command_with_events, CommandSpec, OutputSink, OutputStream, RunError,
+    RunResult, StdStreamSink,
 };
+pub use runner_events::{local_event_buffer, EventBuffer, RunEventContext, RunEventOptions};
 pub use storage::{
     system_time_to_unix_ms, ExecutionRecord, HistoryStore, NewExecution, NewTaskEvent,
     StorageError, TaskEventRecord,

@@ -20,6 +20,9 @@ last_updated: 2026-12-10
 
 ## Responsibility
 
+Local lifecycle events are collected by default. See [runner events](../../features/runner-events.md)
+for configuration, privacy, and buffer behavior.
+
 Executes one child process with real-time output forwarding, monotonic timing,
 and failure-excerpt capture. It does not decide whether to notify, does not write
 history, and does not parse CLI arguments.

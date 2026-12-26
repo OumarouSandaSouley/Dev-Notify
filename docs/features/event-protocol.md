@@ -24,11 +24,12 @@ stable wire format.
 
 ## Current state
 
-Implemented and tested in `devnotify-core` as a **library-only** contract, with
+Implemented and tested in `devnotify-core`, with
 versioned JSON Schemas and validated examples under `schemas/events/v1/`.
 
-Not wired yet: the runner, CLI, SQLite store, and network layer do not emit or
-consume these events. The existing `devnotify emit` task events are a separate,
+The runner collects local lifecycle events by default. See [runner events](runner-events.md).
+The SQLite store and network layer do not yet consume these events.
+The existing `devnotify emit` task events are a separate,
 older format and are unchanged by this protocol.
 
 ## Envelope
@@ -135,7 +136,7 @@ limits above are characters and apply only when the field is present.
 
 ## Limitations and gaps
 
-- Not emitted or consumed by the runner, CLI, storage, relay, or mobile app yet.
+- The runner emits local lifecycle events; storage, relay, and mobile integration remain pending.
 - `SequenceTracker` is in-memory only; no persistence, reconnection replay, or
   cross-device merge logic is included.
 - Tracking state grows without bound for very long sessions; no eviction or

@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::excerpt::FailureExcerptBuffer;
+use crate::runner_events::{local_event_buffer, EventBuffer, RunEventEmitter, RunEventOptions};
 use crate::ExecutionStatus;
 
 const STREAM_BUFFER_SIZE: usize = 8192;
@@ -150,14 +151,16 @@ pub struct RunResult {
 }
 
 #[derive(Clone, Copy)]
-struct TeeSink<'a> {
+struct TeeSink<'a, 'b> {
     primary: &'a dyn OutputSink,
     excerpt: &'a FailureExcerptBuffer,
+    events: &'a RunEventEmitter<'b>,
 }
 
-impl OutputSink for TeeSink<'_> {
+impl OutputSink for TeeSink<'_, '_> {
     fn write_chunk(&self, stream: OutputStream, bytes: &[u8]) -> io::Result<()> {
         self.excerpt.push_chunk(stream, bytes);
+        self.events.output(stream, bytes);
         self.primary.write_chunk(stream, bytes)
     }
 }
@@ -219,6 +222,40 @@ impl std::error::Error for RunError {
 /// Returns [`RunError`] if `spec` is empty, spawning fails, streaming fails, or
 /// waiting on the child fails.
 pub fn run_command(spec: &CommandSpec, sink: &dyn OutputSink) -> Result<RunResult, RunError> {
+    run_command_with_events(spec, sink, RunEventOptions::default(), local_event_buffer())
+}
+
+/// Runs a command with an explicit local event buffer and session context.
+/// Raw output is included only when `options.include_output` is enabled.
+/// Event collection never performs network or disk I/O.
+///
+/// # Errors
+/// Returns the same execution errors as [`run_command`].
+pub fn run_command_with_events(
+    spec: &CommandSpec,
+    sink: &dyn OutputSink,
+    options: RunEventOptions,
+    buffer: &EventBuffer,
+) -> Result<RunResult, RunError> {
+    let events = RunEventEmitter::new(options, buffer);
+    let started = Instant::now();
+    let result = run_command_inner(spec, sink, &events);
+    let (exit_code, duration) = match &result {
+        Ok(result) => (Some(result.exit_code), result.duration),
+        Err(_) => (None, started.elapsed()),
+    };
+    events.finished(
+        exit_code,
+        u64::try_from(duration.as_millis()).unwrap_or(u64::MAX),
+    );
+    result
+}
+
+fn run_command_inner(
+    spec: &CommandSpec,
+    sink: &dyn OutputSink,
+    events: &RunEventEmitter<'_>,
+) -> Result<RunResult, RunError> {
     if spec.program.trim().is_empty() {
         return Err(RunError::EmptyCommand);
     }
@@ -242,6 +279,7 @@ pub fn run_command(spec: &CommandSpec, sink: &dyn OutputSink) -> Result<RunResul
         program: spec.program.clone(),
         source,
     })?;
+    events.started();
 
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -249,6 +287,7 @@ pub fn run_command(spec: &CommandSpec, sink: &dyn OutputSink) -> Result<RunResul
     let tee = TeeSink {
         primary: sink,
         excerpt: &excerpt,
+        events,
     };
 
     let (wait_result, stdout_result, stderr_result) = thread::scope(|scope| {
