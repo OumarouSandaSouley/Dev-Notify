@@ -10,7 +10,8 @@ tests:
 related:
   - OUM-11
   - OUM-16
-last_updated: 2026-12-10
+  - OUM-36
+last_updated: 2026-12-25
 ---
 
 # devnotify-core::lib
@@ -65,6 +66,7 @@ the submodules.
 | [`focus`](focus.md) | OS terminal focus detection |
 | [`storage`](storage.md) | SQLite execution history |
 | [`estimate`](estimate.md) | Duration baselines and progress estimates |
+| [`events`](events.md) | Versioned agent-control event protocol and sequencing |
 
 ## Invariants
 

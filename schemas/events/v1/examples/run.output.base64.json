@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "event_id": "01JFB7Q8Z6Y3M2K9V4T7X1C0A3",
+  "device_id": "dev_win_001",
+  "session_id": "ses_01JFB7Q8",
+  "run_id": "run_01JFB7Q9",
+  "source": "runner",
+  "type": "run.output",
+  "occurred_at": "2026-12-25T13:55:39.250Z",
+  "sequence": 3,
+  "payload": {
+    "channel": "stderr",
+    "encoding": "base64",
+    "data": "4pyTIG9rCg=="
+  }
+}

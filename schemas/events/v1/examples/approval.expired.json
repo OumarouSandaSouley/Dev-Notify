@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "event_id": "01JFB7Q8Z6Y3M2K9V4T7X1C0AA",
+  "device_id": "dev_win_001",
+  "session_id": "ses_01JFB7R8",
+  "run_id": "run_01JFB7R9",
+  "source": "opencode",
+  "type": "approval.expired",
+  "occurred_at": "2026-12-25T14:03:10.000Z",
+  "sequence": 6,
+  "payload": {
+    "approval_id": "apr_01JFB7RA"
+  }
+}
