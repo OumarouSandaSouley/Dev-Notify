@@ -28,6 +28,31 @@ impl Drop for TempDir {
 }
 
 #[test]
+fn failure_excerpt_is_filtered_before_sqlite_write() {
+    let dir = TempDir::new("devnotify-private-history");
+    let store = HistoryStore::open(dir.db_path()).unwrap();
+    let record = store
+        .record_execution(&NewExecution {
+            command: "test".into(),
+            cwd: dir.0.to_string_lossy().into_owned(),
+            status: ExecutionStatus::Failed,
+            exit_code: 1,
+            duration_ms: 10,
+            failure_excerpt: Some("password=super-secret-value\nerror: failed".into()),
+            started_at_ms: 1,
+            finished_at_ms: 11,
+        })
+        .unwrap();
+    assert!(!record
+        .failure_excerpt
+        .as_ref()
+        .unwrap()
+        .contains("super-secret-value"));
+    let stored = store.list_recent(1).unwrap();
+    assert_eq!(stored[0].failure_excerpt, record.failure_excerpt);
+}
+
+#[test]
 fn opens_with_wal_mode_and_persists_records_across_restarts() {
     let dir = TempDir::new("devnotify-sqlite-restart");
     let db_path = dir.db_path();

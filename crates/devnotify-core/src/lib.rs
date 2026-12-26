@@ -14,6 +14,7 @@ pub mod excerpt;
 pub mod focus;
 pub mod notifier_plugin;
 pub mod notify;
+pub mod privacy;
 pub mod rules;
 pub mod runner;
 pub mod runner_events;

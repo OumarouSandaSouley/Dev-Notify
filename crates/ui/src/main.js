@@ -442,6 +442,10 @@ function settingsMarkup(settings, selected) {
     </section>
     <section class="hx-set-card">
       <span class="hx-set-icon">${icon("info", 18)}</span>
+      <div class="hx-set-copy"><h2>Output privacy</h2><p>Event output is filtered for known credentials. Filtering can miss unknown secrets. Project limits and cloud sync can be configured in privacy.toml. Local command history may still contain sensitive arguments.</p></div>
+    </section>
+    <section class="hx-set-card">
+      <span class="hx-set-icon">${icon("info", 18)}</span>
       <div class="hx-set-copy"><h2>About</h2><p>DevNotify v${version} — A simple, fast and open source tool.</p></div>
       <button class="hx-docs" data-action="open-docs">${icon("external", 14)} View Documentation</button>
     </section>`;

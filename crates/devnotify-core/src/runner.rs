@@ -222,7 +222,22 @@ impl std::error::Error for RunError {
 /// Returns [`RunError`] if `spec` is empty, spawning fails, streaming fails, or
 /// waiting on the child fails.
 pub fn run_command(spec: &CommandSpec, sink: &dyn OutputSink) -> Result<RunResult, RunError> {
-    run_command_with_events(spec, sink, RunEventOptions::default(), local_event_buffer())
+    let directory = spec
+        .cwd
+        .clone()
+        .or_else(|| std::env::current_dir().ok())
+        .unwrap_or_default();
+    let privacy = crate::privacy::policy_for_directory(&directory);
+    run_command_with_events(
+        spec,
+        sink,
+        RunEventOptions {
+            include_output: privacy.capture_output,
+            privacy,
+            ..RunEventOptions::default()
+        },
+        local_event_buffer(),
+    )
 }
 
 /// Runs a command with an explicit local event buffer and session context.
