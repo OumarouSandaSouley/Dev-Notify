@@ -11,7 +11,8 @@ related:
   - OUM-11
   - OUM-16
   - OUM-36
-last_updated: 2026-12-25
+  - OUM-37
+last_updated: 2026-12-26
 ---
 
 # devnotify-core::lib
@@ -67,6 +68,7 @@ the submodules.
 | [`storage`](storage.md) | SQLite execution history |
 | [`estimate`](estimate.md) | Duration baselines and progress estimates |
 | [`events`](events.md) | Versioned agent-control event protocol and sequencing |
+| [`commands`](commands.md) | Versioned control commands, lifecycle ledger, and decisions |
 
 ## Invariants
 

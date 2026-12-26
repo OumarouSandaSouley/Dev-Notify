@@ -58,7 +58,8 @@ docs/
 │   ├── execution-history.md
 │   ├── desktop-companion.md
 │   ├── progress-estimation.md
-│   └── event-protocol.md
+│   ├── event-protocol.md
+│   └── control-commands.md
 ├── modules/                  # code units ("unit pieces")
 │   ├── core/
 │   │   ├── lib.md
@@ -66,6 +67,7 @@ docs/
 │   │   ├── excerpt.md
 │   │   ├── estimate.md
 │   │   ├── events.md
+│   │   ├── commands.md
 │   │   ├── focus.md
 │   │   ├── notify.md
 │   │   ├── rules.md
@@ -107,6 +109,7 @@ instead of duplicating content.
 | Desktop companion | `implemented` | [desktop/main](modules/desktop/main.md) | OUM-6 |
 | Progress estimation | `library-only` | [estimate](modules/core/estimate.md) | OUM-18 |
 | Event protocol | `library-only` | [events](modules/core/events.md) | OUM-36 |
+| Control commands | `library-only` | [commands](modules/core/commands.md) | OUM-37 |
 
 ## Metadata
 
@@ -159,6 +162,9 @@ These are real, as of 2026-12-10:
 - The event protocol (`events`, schemas under `schemas/events/v1/`) is not wired
   into the runner, CLI, SQLite history, relay, or mobile app yet. `devnotify
   emit` still uses its older task-event format.
+- The control-command contract (`commands`, schemas under
+  `schemas/commands/v1/`) is not wired into the local service, relay, or mobile
+  app yet; `CommandLedger` is an in-memory reference only.
 - `history` only lists recent runs; it does not show the stored failure excerpt in full.
 - History has no retention limit or pruning.
 - The terminal inbox has no filtering, command palette, inline retry, or Markdown copy yet (tracked as follow-up work to OUM-8).

@@ -16,7 +16,8 @@ related:
   - OUM-11
   - OUM-22
   - OUM-36
-last_updated: 2026-12-25
+  - OUM-37
+last_updated: 2026-12-26
 ---
 
 # Testing
@@ -45,6 +46,7 @@ gates.
 | Focus detection | `crates/devnotify-core/src/focus.rs` | — |
 | Estimation | `crates/devnotify-core/src/estimate.rs` | — |
 | Event protocol | — | `crates/devnotify-core/tests/events.rs` (also validates `schemas/events/v1/`) |
+| Control commands | — | `crates/devnotify-core/tests/commands.rs` (also validates `schemas/commands/v1/`) |
 | History | — | `crates/devnotify-core/tests/storage.rs` |
 | CLI parsing and wiring | `crates/devnotify-cli/src/main.rs` | `crates/devnotify-cli/tests/cli.rs` |
 | Shell wrappers (`init`) | `crates/devnotify-cli/src/init/` (rules, scripts, installer, mod, config) | `crates/devnotify-cli/tests/init.rs` |
@@ -78,6 +80,14 @@ shell-specific quoting.
   enum values, missing fields, invalid IDs/sources/timestamps, and invalid
   payload values are rejected; sequencing, gap reporting, deduplication,
   `event_id` and sequence conflicts, multi-run sessions, and ordering are covered.
+- Control commands: all five examples validate against the v1 JSON Schema and
+  `ControlCommand::validate` and round-trip through serde; unknown fields are
+  tolerated; optional fields are omitted when absent; invalid versions, ids,
+  timestamps, deadlines, agents, text bounds, interrupt without `run_id`, and
+  decision values are rejected; ledger tests cover lifecycle transitions,
+  terminal immutability, replay without duplicate execution, changed
+  target/payload/idempotency conflicts, owner-scoped keys, deadline expiry, and
+  local-versus-remote decision conflicts.
 - Desktop and audio delivery are isolated: one failing channel does not block the
   other, and neither fails the command.
 - Alert policy boundaries: suppression is strict (`2999ms` suppressed, `3000ms`
@@ -102,6 +112,10 @@ shell-specific quoting.
   the runner, CLI, SQLite history, relay, or mobile app. Tracker state is
   in-memory and has no persistence tests, and there are no property-based or
   fuzz tests for the schema or validator.
+- The control-command contract is tested as a library contract only; it is not
+  wired into the local service, relay, or mobile app. `CommandLedger` state is
+  in-memory with no persistence, authentication, or target-verification tests,
+  and there are no property-based or fuzz tests for the schema or validator.
 - Generated wrapper scripts are not executed by `cargo test`; they are validated
   manually by sourcing them against stub binaries in bash and PowerShell.
 - PowerShell 7 (`pwsh`), zsh, Linux, and macOS profile installation paths; CI has
