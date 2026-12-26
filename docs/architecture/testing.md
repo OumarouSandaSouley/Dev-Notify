@@ -9,12 +9,14 @@ source:
 tests:
   - crates/devnotify-core/tests/runner.rs
   - crates/devnotify-core/tests/storage.rs
+  - crates/devnotify-core/tests/events.rs
   - crates/devnotify-cli/tests/cli.rs
   - crates/devnotify-cli/tests/init.rs
 related:
   - OUM-11
   - OUM-22
-last_updated: 2026-12-10
+  - OUM-36
+last_updated: 2026-12-25
 ---
 
 # Testing
@@ -42,6 +44,7 @@ gates.
 | Alert policy | `crates/devnotify-core/src/rules.rs` | — |
 | Focus detection | `crates/devnotify-core/src/focus.rs` | — |
 | Estimation | `crates/devnotify-core/src/estimate.rs` | — |
+| Event protocol | — | `crates/devnotify-core/tests/events.rs` (also validates `schemas/events/v1/`) |
 | History | — | `crates/devnotify-core/tests/storage.rs` |
 | CLI parsing and wiring | `crates/devnotify-cli/src/main.rs` | `crates/devnotify-cli/tests/cli.rs` |
 | Shell wrappers (`init`) | `crates/devnotify-cli/src/init/` (rules, scripts, installer, mod, config) | `crates/devnotify-cli/tests/init.rs` |
@@ -69,6 +72,12 @@ shell-specific quoting.
 - Failure excerpts keep the last 30 clean lines across both streams, strip ANSI,
   and handle carriage-return progress overwrites.
 - WAL mode persists records across reopen; queries are newest first.
+- Event protocol: all ten examples (nine event types plus base64 output) validate
+  against the v1 JSON Schema and `EventEnvelope::validate` and round-trip through
+  serde; unknown fields are tolerated; unsupported versions, unknown types and
+  enum values, missing fields, invalid IDs/sources/timestamps, and invalid
+  payload values are rejected; sequencing, gap reporting, deduplication,
+  `event_id` and sequence conflicts, multi-run sessions, and ordering are covered.
 - Desktop and audio delivery are isolated: one failing channel does not block the
   other, and neither fails the command.
 - Alert policy boundaries: suppression is strict (`2999ms` suppressed, `3000ms`
@@ -89,6 +98,10 @@ shell-specific quoting.
 - Focus detection on a real foreground window; only “does not panic” is asserted.
 - Windows shortcut install and branding.
 - `estimate` is unit-tested but not integrated with any CLI surface.
+- The event protocol is tested as a library contract only; it is not wired into
+  the runner, CLI, SQLite history, relay, or mobile app. Tracker state is
+  in-memory and has no persistence tests, and there are no property-based or
+  fuzz tests for the schema or validator.
 - Generated wrapper scripts are not executed by `cargo test`; they are validated
   manually by sourcing them against stub binaries in bash and PowerShell.
 - PowerShell 7 (`pwsh`), zsh, Linux, and macOS profile installation paths; CI has
