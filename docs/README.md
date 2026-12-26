@@ -4,7 +4,8 @@ status: implemented
 source:
   - docs/
   - crates/
-last_updated: 2026-12-14
+related: []
+last_updated: 2026-12-26
 ---
 
 # devnotify documentation
@@ -78,6 +79,7 @@ docs/
 ├── architecture/
 │   ├── overview.md
 │   ├── assets.md
+│   ├── agent-capability-matrix.md
 │   └── testing.md
 └── templates/
     ├── feature-spec.md
@@ -103,6 +105,7 @@ instead of duplicating content.
 | Alert policy | `implemented` | [rules](modules/core/rules.md) | OUM-16 |
 | Execution history | `implemented` | [storage](modules/core/storage.md) | OUM-15, OUM-19 |
 | Desktop companion | `implemented` | [desktop/main](modules/desktop/main.md) | OUM-6 |
+| Agent capability matrix | `implemented` | [agent-capability-matrix](architecture/agent-capability-matrix.md) | OUM-35 |
 | Progress estimation | `library-only` | [estimate](modules/core/estimate.md) | OUM-18 |
 
 ## Metadata
