@@ -26,7 +26,9 @@ last_updated: 2026-12-25
 ```bash
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
-cargo fmt --check
+cargo fmt --all -- --check
+python -m unittest discover -s scripts/tests
+python scripts/capability-matrix/check_matrix.py
 ```
 
 The repository has no CI configuration committed; these are the expected local
@@ -138,3 +140,11 @@ only with `--profile <temp path>`.
 - Anything platform-specific must degrade to a skip, not a failure, when the OS
   capability is unavailable.
 - Never write to the real history database or a real profile in tests.
+
+## Capability matrix checks
+
+The Python tests validate the five-agent matrix, evidence and fallback fields,
+redaction rules, scenario references, and synchronization of the generated
+architecture tables. They do not exercise signed-in model turns, GUI sessions,
+real approval requests, or install hooks. Run the Windows probes separately
+using the commands in [Agent capability matrix](agent-capability-matrix.md).
