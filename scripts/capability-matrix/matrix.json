@@ -1,0 +1,296 @@
+{
+  "schema_version": 1,
+  "issue": "OUM-35",
+  "platform": "Windows 11 x64 (10.0.26200)",
+  "verified_on": "2026-12-26",
+  "discovery_script": "scripts/capability-matrix/discover.ps1",
+  "scenario_script": "scripts/capability-matrix/run-scenario.ps1",
+  "status_rubric": {
+    "verified": "Capability was exercised live on this Windows host through a supported local interface of the installed version, and the observed result matches the capability definition.",
+    "limited": "A supported interface, partial behavior, or documented local surface is present in the installed version, but the complete capability was not exercised live in isolation (requires signed-in model credentials, a running desktop app, hook installation, or has narrower scope).",
+    "unavailable": "Probing the installed version and local environment found no supported third-party interface for the capability.",
+    "unverified": "The agent is installed but probing was inconclusive or could not inspect the relevant surface."
+  },
+  "capability_definitions": {
+    "observe": "Receive session and turn lifecycle events (started, item/tool activity, completed, error) from a running agent.",
+    "start": "Create or start a new agent session and submit an initial user instruction programmatically.",
+    "resume": "Reopen or continue an existing persisted session programmatically.",
+    "message": "Send a follow-up user message to an existing session.",
+    "interrupt": "Request cancellation of an active turn.",
+    "approve": "Participate in native permission decisions (resolve a pending approval request or apply an approval policy via a supported hook)."
+  },
+  "agents": [
+    {
+      "id": "codex",
+      "name": "OpenAI Codex",
+      "surface": {
+        "id": "codex-cli-app-server",
+        "name": "Codex CLI and app-server",
+        "kind": "cli+app-server",
+        "installed": true,
+        "version": "0.180.0-alpha.5.1",
+        "install_evidence": "Installed as the OpenAI.Codex MSIX package (package version 26.1218.6710.0); the bundled codex.exe reports codex-cli 0.180.0-alpha.5.1 and exposes exec, resume, queue and app-server."
+      },
+      "absent_surfaces": [],
+      "capabilities": {
+        "observe": {
+          "status": "limited",
+          "evidence": "Live app-server stdio probe in a temporary CODEX_HOME received thread/started, turn/started, item/started, item/completed, thread/status/changed and error notifications; an earlier ephemeral-thread run also received turn/completed. The generated ServerNotification schema lists turn/started, turn/completed, item/started, item/completed and error. A normal signed-in model turn with tool activity was not exercised in isolation, and the persistent-thread probe emitted no turn/completed because the credential-less turn failed immediately.",
+          "fallback": "Native Codex CLI/terminal UI and codex exec --json output."
+        },
+        "start": {
+          "status": "verified",
+          "evidence": "app-server initialize returned version and platform data; thread/start returned a thread object and turn/start returned a turn object, with thread/started and turn/started notifications. In the isolated temp CODEX_HOME the credential-less model turn then emitted error notifications, so control-plane start and instruction submission were exercised without a completed model turn.",
+          "fallback": "Native Codex CLI/terminal session."
+        },
+        "resume": {
+          "status": "verified",
+          "evidence": "In a temporary CODEX_HOME, a persistent thread ran a turn, wrote a rollout JSONL file under the isolated sessions directory, and after app-server was stopped and restarted against the same temp home, thread/resume returned the same thread. The generated ClientRequest schema lists thread/resume and thread/read, and CLI help lists resume.",
+          "fallback": "Native codex resume in the terminal."
+        },
+        "message": {
+          "status": "verified",
+          "evidence": "After the first credential-less turn settled, a follow-up turn/start with a second user input on the same thread returned a turn result. The generated ClientRequest schema also lists turn/steer for active turns.",
+          "fallback": "Native Codex terminal input."
+        },
+        "interrupt": {
+          "status": "limited",
+          "evidence": "The generated ClientRequest schema lists turn/interrupt. In repeated isolated persistent-thread runs, turn/interrupt returned an error because the credential-less turn had already failed; one earlier ephemeral-thread probe accepted turn/interrupt with a result and emitted turn/completed. Cancellation of a live model turn was therefore not verified.",
+          "fallback": "Native Codex terminal interrupt key (Esc/Ctrl+C)."
+        },
+        "approve": {
+          "status": "limited",
+          "evidence": "The generated app-server ServerRequest schema lists item/commandExecution/requestApproval, item/fileChange/requestApproval, item/permissions/requestApproval and item/tool/requestUserInput; the combined generated protocol schema and per-method files also include applyPatchApproval and execCommandApproval. No real approval request was delivered because the isolated profile has no signed-in model turn.",
+          "fallback": "Native Codex terminal approval prompt; never auto-approve on the agent's behalf."
+        }
+      },
+      "scenario": {
+        "agent": "codex",
+        "probe": "Isolated app-server stdio JSON-RPC initialize, thread/start, turn/start, turn/interrupt, follow-up turn/start, restart with thread/resume, and generated schema inspection.",
+        "isolation": "Temporary CODEX_HOME; no user Codex configuration is read or written."
+      }
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "surface": {
+        "id": "opencode-cli-server",
+        "name": "OpenCode CLI and local server API v2",
+        "kind": "cli+local-server",
+        "installed": true,
+        "version": "2.5.1",
+        "install_evidence": "The installed opencode CLI reports opencode v2.5.1 and exposes serve, run, session, api and plugin commands."
+      },
+      "absent_surfaces": [],
+      "capabilities": {
+        "observe": {
+          "status": "limited",
+          "evidence": "Isolated opencode serve with temporary XDG directories and per-run Basic auth: GET /api/event returned 200 text/event-stream and delivered the initial server.connected event, and GET /api/session/{id} returned the created session. OpenAPI lists event and session routes, but turn-completion, error and permission events were not emitted because the isolated profile has no model provider credentials.",
+          "fallback": "Native OpenCode TUI session view and opencode run output."
+        },
+        "start": {
+          "status": "verified",
+          "evidence": "Live isolated server: POST /api/session returned 200 and created a session; POST /api/session/{id}/prompt with text returned 200 and an accepted user-message payload.",
+          "fallback": "Native OpenCode TUI new session."
+        },
+        "resume": {
+          "status": "limited",
+          "evidence": "The OpenAPI prompt request schema includes resume and delivery fields, GET /api/session/{id} returned the created session, and opencode run --help exposes --session and --continue. Continuing an existing conversation through a real model turn was not exercised without provider credentials.",
+          "fallback": "Native OpenCode session picker or opencode --continue."
+        },
+        "message": {
+          "status": "verified",
+          "evidence": "Live isolated server: two POST /api/session/{id}/prompt calls on the same session (initial and follow-up text) returned 200 and accepted user-message payloads.",
+          "fallback": "Native OpenCode TUI message input."
+        },
+        "interrupt": {
+          "status": "limited",
+          "evidence": "POST /api/session/{id}/interrupt returned 200 with interrupted true on the live server, but no model turn was active in the isolated profile, so cancellation of an in-flight turn was not observed.",
+          "fallback": "Native OpenCode TUI abort/escape control."
+        },
+        "approve": {
+          "status": "limited",
+          "evidence": "POST /api/session/{id}/permission returned 200 with an allow-effect rule; the pending list was empty and replying to that non-pending rule returned 404. OpenAPI exposes GET /api/permission/request and POST /api/session/{id}/permission/{requestID}/reply with decision once/always/reject, but no live pending permission request could be raised without a model tool turn.",
+          "fallback": "Native OpenCode TUI permission prompt; never auto-approve."
+        }
+      },
+      "scenario": {
+        "agent": "opencode",
+        "probe": "Isolated opencode serve on loopback with temporary XDG dirs and per-run auth; OpenAPI route inspection, session create, prompt, follow-up prompt, interrupt, permission create/list/reply, event stream headers, delete, and CLI help flag checks.",
+        "isolation": "Temporary XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_CACHE_HOME and XDG_STATE_HOME; per-run server credential stays in memory; loopback only."
+      }
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "surface": {
+        "id": "cursor-desktop-bundled-cli",
+        "name": "Cursor Desktop with bundled CLI, hooks and agent host",
+        "kind": "desktop+bundled-cli",
+        "installed": true,
+        "version": "3.36.4",
+        "install_evidence": "Cursor 3.36.4 (commit 5bc9968f8fd296fb222e9752a5194c9ae05aa760, x64) from the bundled CLI version output; bundled cursor-agent-host extension and out/cli.js were inspected read-only."
+      },
+      "absent_surfaces": [
+        "Standalone cursor-agent/agent CLI was not found on PATH; the bundled CLI exposes only the agent, tunnel and other app subcommands."
+      ],
+      "capabilities": {
+        "observe": {
+          "status": "limited",
+          "evidence": "The bundled cursor-agent-host bundle contains the hook engine and lifecycle events including afterAgentResponse, afterAgentThought, beforeSubmitPrompt, afterFileEdit, afterShellExecution, afterMCPExecution, subagentStop and preCompact. CLI help lists the terminal agent subcommand. No hook was installed or executed live, and no running desktop agent thread was observed.",
+          "fallback": "Native Cursor desktop agent UI and user-configured Cursor hooks."
+        },
+        "start": {
+          "status": "limited",
+          "evidence": "Bundled CLI help lists an agent subcommand (Start the Grok Build agent in your terminal), but no standalone cursor-agent or agent CLI is on PATH and help shows no non-interactive session-start option, so it was not exercised.",
+          "fallback": "Native Cursor desktop or terminal agent launched by the user."
+        },
+        "resume": {
+          "status": "unavailable",
+          "evidence": "Bundled CLI help and the Desktop Bridge source expose no resume command or flag, and hooks do not resume sessions.",
+          "fallback": "Native Cursor session history and chat picker."
+        },
+        "message": {
+          "status": "limited",
+          "evidence": "Bundled out/cli.js contains the feature-gated Desktop Bridge (desktop ls and desktop send <thread> [text...] with --force, --stdin and --json) for threads live in a running desktop app. CLI help does not list the desktop command on this host, and the bridge was not exercised live because it requires a running desktop app with the bridge enabled.",
+          "fallback": "Native Cursor desktop message input."
+        },
+        "interrupt": {
+          "status": "unavailable",
+          "evidence": "The Desktop Bridge source supports only ls and send; send --force submits a message immediately and interrupts an active turn only as a side effect. No standalone interrupt command was found.",
+          "fallback": "Native Cursor stop/escape control in the desktop or terminal UI."
+        },
+        "approve": {
+          "status": "limited",
+          "evidence": "Bundled hook code supports synchronous permission gates: preToolUse and beforeShellExecution hooks return permission values allow, deny or ask, with fail-closed handling for tool hooks. No API was found to fetch or answer a pending native approval request asynchronously, and hooks were not executed live.",
+          "fallback": "Native Cursor approval prompt; never auto-approve from DevNotify."
+        }
+      },
+      "scenario": {
+        "agent": "cursor",
+        "probe": "Read-only version and help probe of bundled cursor CLI plus marker scan of out/cli.js and cursor-agent-host hook bundle; no desktop GUI is launched.",
+        "isolation": "Read-only inspection of installed application files; no user config or hooks modified; no temp config written."
+      }
+    },
+    {
+      "id": "copilot",
+      "name": "GitHub Copilot",
+      "surface": {
+        "id": "copilot-vscode-extension",
+        "name": "VS Code GitHub Copilot Chat extension",
+        "kind": "ide-extension",
+        "installed": true,
+        "version": "0.73.0",
+        "host": "Visual Studio Code 1.145.3",
+        "components": [
+          {
+            "name": "Visual Studio Code",
+            "version": "1.145.3"
+          },
+          {
+            "name": "GitHub Copilot Chat extension",
+            "version": "0.73.0"
+          },
+          {
+            "name": "Bundled @github/copilot package",
+            "version": "1.0.73"
+          }
+        ],
+        "install_evidence": "VS Code 1.145.3 contains the bundled GitHub Copilot Chat extension 0.73.0 and bundled @github/copilot package 1.0.73. The PATH copilot command is only the VS Code shim and exits 127 because standalone Copilot CLI is not installed."
+      },
+      "absent_surfaces": [
+        "Standalone GitHub Copilot CLI is not installed; the PATH copilot shim reports that Copilot CLI was not found and exits 127."
+      ],
+      "capabilities": {
+        "observe": {
+          "status": "limited",
+          "evidence": "The VS Code 1.145.3 workbench includes the agent hooks engine (chat.useHooks, chat.hookFilesLocations, locations including .github/hooks and ~/.copilot/hooks) with a github-copilot event map covering sessionStart, userPromptSubmitted, preToolUse, postToolUse, agentStop, errorOccurred, subagentStart, subagentStop and permissionRequest. Bundled Copilot Chat 0.73.0 contains session, permission and tool event strings. Hooks were not installed or executed, and live chat observation requires the VS Code UI.",
+          "fallback": "Native VS Code Copilot Chat UI and user-configured VS Code hooks."
+        },
+        "start": {
+          "status": "unavailable",
+          "evidence": "No standalone Copilot CLI is installed (PATH copilot is the VS Code shim, exit 127) and the bundled extension exposes only VS Code UI commands and palette actions. No supported local non-GUI API to start a Copilot chat session was found.",
+          "fallback": "Native VS Code Copilot Chat UI."
+        },
+        "resume": {
+          "status": "unavailable",
+          "evidence": "No standalone CLI or supported local session-control API is available; resuming a Copilot chat is a native VS Code UI and command-palette flow.",
+          "fallback": "Native VS Code chat history/session picker."
+        },
+        "message": {
+          "status": "unavailable",
+          "evidence": "No supported local CLI or API for sending a message into an existing Copilot chat session was found; bundled commands are UI actions inside VS Code.",
+          "fallback": "Native VS Code Copilot Chat message input."
+        },
+        "interrupt": {
+          "status": "unavailable",
+          "evidence": "No supported local CLI or API to cancel a running Copilot chat turn was found; stop control is native to the VS Code chat UI.",
+          "fallback": "Native VS Code stop button/shortcut."
+        },
+        "approve": {
+          "status": "limited",
+          "evidence": "The workbench hook map includes PermissionRequest mapped to permissionRequest for github-copilot, and the tool invocation path handles preToolUse permissionDecision (for example deny). Hook-based permission policy exists only when hooks are configured in VS Code and was not executed live; no async pending-approval reply API was found.",
+          "fallback": "Native VS Code Copilot approval prompt; never auto-approve."
+        }
+      },
+      "scenario": {
+        "agent": "copilot",
+        "probe": "Read-only version probe of VS Code, Copilot Chat extension and bundled @github/copilot package, standalone CLI shim exit-code check, and marker scan of the VS Code workbench hooks engine and Copilot extension bundle.",
+        "isolation": "Read-only inspection of installed application files and CLI version output; no VS Code window, user config or hooks modified."
+      }
+    },
+    {
+      "id": "antigravity",
+      "name": "Google Antigravity",
+      "surface": {
+        "id": "antigravity-desktop-app",
+        "name": "Antigravity Desktop App",
+        "kind": "desktop",
+        "installed": true,
+        "version": "2.39.0",
+        "install_evidence": "Per-user Antigravity app 2.39.0 read from package.json inside resources/app.asar; bundled resources/bin/language_server.exe is present."
+      },
+      "absent_surfaces": [
+        "Antigravity CLI (agy) is not on PATH and not in common install directories.",
+        "Antigravity SDK package google.antigravity is not installed in the Python environment."
+      ],
+      "capabilities": {
+        "observe": {
+          "status": "limited",
+          "evidence": "Installed language_server.exe contains hook markers (.agents/hooks, hooks.json, PreToolUse). The documented hook contract defines SessionStart, PreToolUse, PostToolUse, PreInvocation, PostInvocation and Stop events with JSON stdin/stdout. Hooks were not configured or executed live, and no CLI or SDK observation surface is installed.",
+          "fallback": "Native Antigravity app UI and user-configured hooks."
+        },
+        "start": {
+          "status": "unavailable",
+          "evidence": "No Antigravity CLI (agy) or Python SDK package is installed, and the bundled language server exposes only internal server flags rather than an agent-control CLI. No supported third-party local API to start a session was found; Remote Control is a first-party app/CLI feature.",
+          "fallback": "Native Antigravity app or first-party Remote Control."
+        },
+        "resume": {
+          "status": "unavailable",
+          "evidence": "No supported third-party local API or CLI to resume an Antigravity conversation was found; session resume stays in native Antigravity clients.",
+          "fallback": "Native Antigravity app session history or first-party Remote Control."
+        },
+        "message": {
+          "status": "unavailable",
+          "evidence": "No supported third-party local API or CLI to message an active Antigravity conversation was found; hooks are synchronous policy/observation callbacks, not a message channel.",
+          "fallback": "Native Antigravity app input or first-party Remote Control."
+        },
+        "interrupt": {
+          "status": "unavailable",
+          "evidence": "No supported third-party local API or CLI to interrupt an Antigravity turn was found; stop control is native to the app or first-party Remote Control.",
+          "fallback": "Native Antigravity app stop control."
+        },
+        "approve": {
+          "status": "limited",
+          "evidence": "Installed language_server.exe contains hook markers, and the documented PreToolUse hook contract returns decisions including allow, auto_approve, ask, force_ask, deny and deny_unless_prior_grant. Hooks are synchronous tool policy gates and were not configured or executed live; no API to answer a pending native approval request from another client was found.",
+          "fallback": "Native Antigravity permission prompt; never auto-approve."
+        }
+      },
+      "scenario": {
+        "agent": "antigravity",
+        "probe": "Read-only app.asar version parse, marker scan of bundled language_server.exe, and CLI/SDK presence checks; no desktop GUI is launched.",
+        "isolation": "Read-only inspection of installed application files; no user hooks or app data modified."
+      }
+    }
+  ]
+}
