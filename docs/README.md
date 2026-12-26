@@ -4,7 +4,7 @@ status: implemented
 source:
   - docs/
   - crates/
-last_updated: 2026-12-14
+last_updated: 2026-12-25
 ---
 
 # devnotify documentation
@@ -57,13 +57,15 @@ docs/
 │   ├── alert-policy.md
 │   ├── execution-history.md
 │   ├── desktop-companion.md
-│   └── progress-estimation.md
+│   ├── progress-estimation.md
+│   └── event-protocol.md
 ├── modules/                  # code units ("unit pieces")
 │   ├── core/
 │   │   ├── lib.md
 │   │   ├── runner.md
 │   │   ├── excerpt.md
 │   │   ├── estimate.md
+│   │   ├── events.md
 │   │   ├── focus.md
 │   │   ├── notify.md
 │   │   ├── rules.md
@@ -104,6 +106,7 @@ instead of duplicating content.
 | Execution history | `implemented` | [storage](modules/core/storage.md) | OUM-15, OUM-19 |
 | Desktop companion | `implemented` | [desktop/main](modules/desktop/main.md) | OUM-6 |
 | Progress estimation | `library-only` | [estimate](modules/core/estimate.md) | OUM-18 |
+| Event protocol | `library-only` | [events](modules/core/events.md) | OUM-36 |
 
 ## Metadata
 
@@ -153,6 +156,9 @@ These are real, as of 2026-12-10:
   and flags override them at runtime, but `.devnotifyrc` described by older docs
   does not exist. The shell-wrapper rule file is separate and does exist.
 - `estimate` (rolling baselines, progress, slowdown) is not used by the CLI.
+- The event protocol (`events`, schemas under `schemas/events/v1/`) is not wired
+  into the runner, CLI, SQLite history, relay, or mobile app yet. `devnotify
+  emit` still uses its older task-event format.
 - `history` only lists recent runs; it does not show the stored failure excerpt in full.
 - History has no retention limit or pruning.
 - The terminal inbox has no filtering, command palette, inline retry, or Markdown copy yet (tracked as follow-up work to OUM-8).

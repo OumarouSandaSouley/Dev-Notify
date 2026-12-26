@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "event_id": "01JFB7Q8Z6Y3M2K9V4T7X1C0A6",
+  "device_id": "dev_win_001",
+  "session_id": "ses_01JFB7R1",
+  "run_id": "run_01JFB7R2",
+  "source": "codex",
+  "type": "run.failed",
+  "occurred_at": "2026-12-25T13:56:10.100Z",
+  "sequence": 2,
+  "payload": {
+    "exit_code": 101,
+    "duration_ms": 8450,
+    "error": "test suite failed",
+    "failure_excerpt": "thread 'main' panicked at src/main.rs:42:13"
+  }
+}

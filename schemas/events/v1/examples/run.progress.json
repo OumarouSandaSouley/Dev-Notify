@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "event_id": "01JFB7Q8Z6Y3M2K9V4T7X1C0A4",
+  "device_id": "dev_win_001",
+  "session_id": "ses_01JFB7Q8",
+  "run_id": "run_01JFB7Q9",
+  "source": "runner",
+  "type": "run.progress",
+  "occurred_at": "2026-12-25T13:55:39.494Z",
+  "sequence": 4,
+  "payload": {
+    "elapsed_ms": 1200,
+    "expected_ms": 5000,
+    "percent": 24,
+    "is_slowdown": false,
+    "stage": "running tests"
+  }
+}

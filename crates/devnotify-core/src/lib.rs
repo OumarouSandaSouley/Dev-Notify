@@ -8,6 +8,7 @@ use std::time::Duration;
 
 pub mod audio;
 pub mod estimate;
+pub mod events;
 pub mod excerpt;
 pub mod focus;
 pub mod notifier_plugin;
@@ -19,6 +20,13 @@ pub mod telegram;
 
 pub use audio::{chime_sample_rate, synthesize_chime, AudioBackend, ChimeKind, RodioAudioBackend};
 pub use estimate::{compute_baseline, estimate_progress, DurationBaseline, ProgressEstimate};
+pub use events::{
+    sort_events_by_sequence, ApprovalDecision, ApprovalExpiredPayload, ApprovalRequestedPayload,
+    ApprovalResolvedPayload, EventBody, EventEnvelope, EventValidationError, OutputChannel,
+    OutputEncoding, RunCompletedPayload, RunFailedPayload, RunInterruptedPayload, RunOutputPayload,
+    RunProgressPayload, RunStartedPayload, SequenceError, SequenceStatus, SequenceTracker,
+    CURRENT_SCHEMA_VERSION, MAX_ID_CHARS, MAX_OUTPUT_CHARS,
+};
 pub use excerpt::{FailureExcerptBuffer, FAILURE_EXCERPT_MAX_LINES};
 pub use focus::{FocusDetector, OsFocusDetector, TerminalFocus};
 pub use notifier_plugin::{AlertPayload, DeliveryResult, NotifierPlugin};

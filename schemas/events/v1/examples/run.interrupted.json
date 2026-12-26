@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "event_id": "01JFB7Q8Z6Y3M2K9V4T7X1C0A7",
+  "device_id": "dev_win_001",
+  "session_id": "ses_01JFB7R3",
+  "run_id": "run_01JFB7R4",
+  "source": "cursor",
+  "type": "run.interrupted",
+  "occurred_at": "2026-12-25T13:57:02.500Z",
+  "sequence": 3,
+  "payload": {
+    "reason": "user_cancelled",
+    "duration_ms": 3100
+  }
+}

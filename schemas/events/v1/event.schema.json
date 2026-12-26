@@ -1,0 +1,353 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://devnotify.dev/schemas/events/v1/event.schema.json",
+  "title": "DevNotify event envelope v1",
+  "description": "Versioned envelope for events exchanged between the local DevNotify agent, the relay, and mobile clients.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "event_id",
+    "device_id",
+    "session_id",
+    "run_id",
+    "source",
+    "type",
+    "occurred_at",
+    "sequence",
+    "payload"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "description": "Protocol schema version. Breaking changes increment this value."
+    },
+    "event_id": {
+      "$ref": "#/$defs/id",
+      "description": "Globally unique opaque event identifier; ULID recommended. Deduplication key."
+    },
+    "device_id": {
+      "$ref": "#/$defs/id",
+      "description": "Opaque identifier of the device that produced the event."
+    },
+    "session_id": {
+      "$ref": "#/$defs/id",
+      "description": "Opaque session identifier. A session can contain several runs (turns)."
+    },
+    "run_id": {
+      "$ref": "#/$defs/id",
+      "description": "Opaque identifier of one run (a command execution or an agent turn) within the session."
+    },
+    "source": {
+      "$ref": "#/$defs/source",
+      "description": "Origin of the event, for example runner, codex, cursor, github-copilot, antigravity, or opencode."
+    },
+    "type": {
+      "enum": [
+        "run.started",
+        "run.output",
+        "run.progress",
+        "run.completed",
+        "run.failed",
+        "run.interrupted",
+        "approval.requested",
+        "approval.resolved",
+        "approval.expired"
+      ],
+      "description": "Event type. Selects the payload schema."
+    },
+    "occurred_at": {
+      "$ref": "#/$defs/timestamp",
+      "description": "RFC 3339 UTC timestamp with a trailing Z. Informational; ordering uses sequence."
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Strictly increasing per-session sequence number starting at 1. Continues across runs in the same session."
+    },
+    "payload": {
+      "type": "object",
+      "description": "Type-specific payload. Unknown fields are allowed for forward compatibility."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "type": { "const": "run.started" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": { "payload": { "$ref": "#/$defs/runStartedPayload" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "run.output" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": { "payload": { "$ref": "#/$defs/runOutputPayload" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "run.progress" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": { "payload": { "$ref": "#/$defs/runProgressPayload" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "run.completed" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": { "payload": { "$ref": "#/$defs/runCompletedPayload" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "run.failed" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": { "payload": { "$ref": "#/$defs/runFailedPayload" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "run.interrupted" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": { "payload": { "$ref": "#/$defs/runInterruptedPayload" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "approval.requested" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": { "payload": { "$ref": "#/$defs/approvalRequestedPayload" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "approval.resolved" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": { "payload": { "$ref": "#/$defs/approvalResolvedPayload" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "const": "approval.expired" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": { "payload": { "$ref": "#/$defs/approvalExpiredPayload" } }
+      }
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z$"
+    },
+    "runStartedPayload": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "cwd": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      }
+    },
+    "runOutputPayload": {
+      "type": "object",
+      "required": ["channel", "data"],
+      "properties": {
+        "channel": {
+          "enum": ["stdout", "stderr"]
+        },
+        "encoding": {
+          "enum": ["utf8", "base64"],
+          "default": "utf8"
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536
+        },
+        "truncated": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "encoding": { "const": "base64" } },
+            "required": ["encoding"]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "runProgressPayload": {
+      "type": "object",
+      "required": ["elapsed_ms"],
+      "properties": {
+        "elapsed_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expected_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 99,
+          "description": "Estimated completion percentage. Never 100 while the run is still in progress."
+        },
+        "is_slowdown": {
+          "type": "boolean"
+        },
+        "stage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      }
+    },
+    "runCompletedPayload": {
+      "type": "object",
+      "required": ["exit_code", "duration_ms"],
+      "properties": {
+        "exit_code": {
+          "const": 0
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "runFailedPayload": {
+      "type": "object",
+      "required": ["duration_ms"],
+      "properties": {
+        "exit_code": {
+          "type": "integer",
+          "not": { "const": 0 }
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "error": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "failure_excerpt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536
+        }
+      }
+    },
+    "runInterruptedPayload": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "approvalRequestedPayload": {
+      "type": "object",
+      "required": ["approval_id", "action"],
+      "properties": {
+        "approval_id": {
+          "$ref": "#/$defs/id"
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "details": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384
+        },
+        "expires_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "approvalResolvedPayload": {
+      "type": "object",
+      "required": ["approval_id", "decision"],
+      "properties": {
+        "approval_id": {
+          "$ref": "#/$defs/id"
+        },
+        "decision": {
+          "enum": ["approved", "denied"]
+        }
+      }
+    },
+    "approvalExpiredPayload": {
+      "type": "object",
+      "required": ["approval_id"],
+      "properties": {
+        "approval_id": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    }
+  }
+}

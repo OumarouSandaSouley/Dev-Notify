@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "event_id": "01JFB7Q8Z6Y3M2K9V4T7X1C0A9",
+  "device_id": "dev_win_001",
+  "session_id": "ses_01JFB7R5",
+  "run_id": "run_01JFB7R6",
+  "source": "codex",
+  "type": "approval.resolved",
+  "occurred_at": "2026-12-25T13:58:42.000Z",
+  "sequence": 5,
+  "payload": {
+    "approval_id": "apr_01JFB7R7",
+    "decision": "approved"
+  }
+}
